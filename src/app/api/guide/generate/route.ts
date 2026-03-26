@@ -1,0 +1,120 @@
+import { NextRequest, NextResponse } from "next/server";
+import { retrieveRelevantChunks } from "@/lib/rag/retriever";
+import { buildStudyGuidePrompt } from "@/lib/rag/prompts";
+import { getProvider } from "@/lib/ai";
+import { SUBJECTS } from "@/lib/constants";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { resolveSubjectId } from "@/lib/subjects";
+
+export async function POST(req: NextRequest) {
+  const { subjectId, topic, chapter } = await req.json();
+
+  if (!subjectId || !topic) {
+    return NextResponse.json(
+      { error: "Subject and topic are required" },
+      { status: 400 }
+    );
+  }
+
+  // Auth check — unauthenticated users still get content, just no DB persistence
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  try {
+    let contextTexts: string[] = [];
+    try {
+      const chunks = await retrieveRelevantChunks(topic, subjectId, 8);
+      contextTexts = chunks.map((c) => c.content);
+    } catch {
+      console.warn("No RAG content available for guide generation");
+    }
+
+    if (contextTexts.length === 0) {
+      const subject = SUBJECTS.find((s) => s.id === subjectId);
+      const subjectName = subject?.nameAr || subjectId;
+      contextTexts = [
+        `أنشئ ملخصاً دراسياً عن "${topic}" في مادة ${subjectName} للشهادة السودانية (الصف الثالث ثانوي). استخدم معرفتك بالمنهج السوداني.`,
+      ];
+    }
+
+    const prompt = buildStudyGuidePrompt(contextTexts, topic);
+    const content = await getProvider().generateText(prompt);
+
+    // Persist to DB if authenticated
+    let guideId: string | undefined;
+    if (user) {
+      try {
+        const resolvedSubjectId = await resolveSubjectId(subjectId);
+
+        const { data: guide, error: guideError } = await supabase
+          .from("study_guides")
+          .insert({
+            user_id: user.id,
+            subject_id: resolvedSubjectId,
+            chapter: chapter || null,
+            title: topic,
+            content,
+          })
+          .select("id")
+          .single();
+
+        if (guideError) {
+          console.error("[guide/generate] Failed to save guide:", guideError.message);
+        } else if (guide) {
+          guideId = guide.id;
+
+          // Log activity and update progress
+          try {
+            await supabase.from("activity_log").insert({
+              user_id: user.id,
+              activity_type: "guide",
+              subject_id: resolvedSubjectId,
+              title: topic,
+              metadata: { guideId },
+            });
+
+            if (resolvedSubjectId) {
+              const { data: existing } = await supabase
+                .from("subject_progress")
+                .select("*")
+                .eq("user_id", user.id)
+                .eq("subject_id", resolvedSubjectId)
+                .single();
+
+              if (existing) {
+                await supabase
+                  .from("subject_progress")
+                  .update({
+                    total_guides: (existing.total_guides || 0) + 1,
+                    last_activity_at: new Date().toISOString(),
+                  })
+                  .eq("id", existing.id);
+              } else {
+                await supabase.from("subject_progress").insert({
+                  user_id: user.id,
+                  subject_id: resolvedSubjectId,
+                  total_guides: 1,
+                });
+              }
+            }
+          } catch (progressErr) {
+            console.error("[guide/generate] Progress tracking failed:", progressErr);
+          }
+        }
+      } catch (err) {
+        // Persistence failure should not break guide generation
+        console.error("[guide/generate] DB persistence failed:", err);
+      }
+    }
+
+    return NextResponse.json({ content, topic, guideId });
+  } catch (error) {
+    console.error("Guide generation error:", error);
+    return NextResponse.json(
+      { error: "Failed to generate study guide" },
+      { status: 500 }
+    );
+  }
+}
