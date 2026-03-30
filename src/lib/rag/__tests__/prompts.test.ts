@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { buildChatPrompt, ChunkWithMeta, CHAT_SYSTEM_PROMPT } from "../prompts";
+import {
+  buildChatPrompt,
+  buildQuizPrompt,
+  buildStudyGuidePrompt,
+  buildGradingPrompt,
+  ChunkWithMeta,
+  CHAT_SYSTEM_PROMPT,
+  SUBJECT_CURRICULUM_MAP,
+} from "../prompts";
 
 describe("buildChatPrompt", () => {
   describe("citation formatting with metadata", () => {
@@ -157,6 +165,102 @@ describe("buildChatPrompt", () => {
       ];
       const result = buildChatPrompt(chunks);
       expect(result).toContain(`الفصل: ${longChapter}`);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Subject-aware prompt tests
+// ---------------------------------------------------------------------------
+
+describe("subject-aware prompts", () => {
+  const sampleChunks: ChunkWithMeta[] = [
+    { content: "محتوى تجريبي", chapter: "الفصل الأول", pageNumber: 1 },
+  ];
+  const sampleTexts = ["محتوى تجريبي للاختبار"];
+
+  describe("buildChatPrompt", () => {
+    it("includes physics-specific content when subjectSlug is 'physics'", () => {
+      const result = buildChatPrompt(sampleChunks, "physics");
+      const meta = SUBJECT_CURRICULUM_MAP["physics"];
+      // Should contain exam format info from the physics metadata
+      expect(result).toContain(meta.examFormat);
+      expect(result).toContain("تعليمات خاصة بالمادة");
+    });
+
+    it("does NOT include subject addendum when subjectSlug is omitted", () => {
+      const result = buildChatPrompt(sampleChunks);
+      expect(result).not.toContain("تعليمات خاصة بالمادة");
+    });
+
+    it("handles unknown subjectSlug gracefully (no crash, no addendum)", () => {
+      const result = buildChatPrompt(sampleChunks, "nonexistent");
+      expect(result).not.toContain("تعليمات خاصة بالمادة");
+      // Still a valid prompt with context
+      expect(result).toContain("محتوى تجريبي");
+    });
+  });
+
+  describe("buildQuizPrompt", () => {
+    it("includes arabic-specific quiz format guidance when subjectSlug is 'arabic'", () => {
+      const result = buildQuizPrompt(sampleTexts, 5, "arabic");
+      const meta = SUBJECT_CURRICULUM_MAP["arabic"];
+      expect(result).toContain(meta.examFormat);
+      expect(result).toContain("توجيهات خاصة بنمط أسئلة هذه المادة");
+    });
+
+    it("does NOT include subject addendum when subjectSlug is omitted", () => {
+      const result = buildQuizPrompt(sampleTexts, 5);
+      expect(result).not.toContain("توجيهات خاصة بنمط أسئلة هذه المادة");
+    });
+  });
+
+  describe("buildStudyGuidePrompt", () => {
+    it("includes chemistry curriculum structure when subjectSlug is 'chemistry'", () => {
+      const result = buildStudyGuidePrompt(sampleTexts, "الكيمياء العضوية", "chemistry");
+      const meta = SUBJECT_CURRICULUM_MAP["chemistry"];
+      expect(result).toContain(meta.textbookStructure);
+      expect(result).toContain("توجيهات خاصة بالمادة");
+    });
+
+    it("does NOT include subject addendum when subjectSlug is omitted", () => {
+      const result = buildStudyGuidePrompt(sampleTexts, "موضوع عام");
+      expect(result).not.toContain("توجيهات خاصة بالمادة");
+    });
+  });
+
+  describe("buildGradingPrompt", () => {
+    const baseParams = {
+      question: "ما هو قانون نيوتن الثاني؟",
+      correctAnswer: "F = ma",
+      studentAnswer: "القوة تساوي الكتلة في التسارع",
+      explanation: "قانون نيوتن الثاني يربط القوة بالكتلة والتسارع",
+    };
+
+    it("includes math-specific grading guidance when subjectSlug is 'math'", () => {
+      const result = buildGradingPrompt({ ...baseParams, subjectSlug: "math" });
+      const meta = SUBJECT_CURRICULUM_MAP["math"];
+      expect(result).toContain(meta.examFormat);
+      expect(result).toContain("توجيهات التصحيح لهذه المادة");
+    });
+
+    it("does NOT include subject addendum when subjectSlug is omitted", () => {
+      const result = buildGradingPrompt(baseParams);
+      expect(result).not.toContain("توجيهات التصحيح لهذه المادة");
+    });
+  });
+
+  describe("LaTeX reinforcement", () => {
+    it("reinforces LaTeX for latexHeavy subjects (physics)", () => {
+      const result = buildChatPrompt(sampleChunks, "physics");
+      expect(result).toContain("LaTeX");
+    });
+
+    it("does not reinforce LaTeX for non-latexHeavy subjects (arabic)", () => {
+      const result = buildChatPrompt(sampleChunks, "arabic");
+      // The subject addendum should not mention LaTeX for arabic
+      const addendumSection = result.split("تعليمات خاصة بالمادة")[1];
+      expect(addendumSection).not.toContain("LaTeX");
     });
   });
 });

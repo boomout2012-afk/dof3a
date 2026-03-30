@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "id": "4cd02ea9",
+    "label": "copy-books",
+    "command": "cd C:/Users/Lenovo/Projects/QuadAgents/Sud/dof3a && node scripts/copy-books-to-drive.mjs",
+    "cwd": "C:\\Users\\Lenovo\\Projects\\QuadAgents\\Sud\\dof3a",
+    "ownerSessionFile": "C:\\Users\\Lenovo\\.gsd\\sessions\\--C--Users-Lenovo-Projects-QuadAgents-Sud-dof3a--\\2026-03-29T15-01-07-558Z_b757fec2-bb41-4cc4-aec7-781c2f66ef57.jsonl",
+    "persistAcrossSessions": false,
+    "startedAt": 1774863737599,
+    "processType": "generic",
+    "group": null,
+    "readyPattern": null,
+    "readyPort": null,
+    "pid": 38692
+  }
+]

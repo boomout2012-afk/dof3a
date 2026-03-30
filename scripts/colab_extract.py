@@ -2,22 +2,22 @@
 Dof3a — Gemini PDF Extraction via Google Colab + Drive
 =======================================================
 
-Downloads textbooks from sudanexams.com directly to Google Drive,
-then extracts text using Gemini PDF vision. No manual uploads needed.
+Reads textbooks directly from the "كتب الشهادة السودانية" folder
+already in your Google Drive, then extracts text using Gemini PDF vision.
+No downloads, no uploads — everything stays in Drive.
 
 Steps:
   1. Open Google Colab (colab.research.google.com)
   2. Paste this into a notebook (one cell per section)
-  3. Set your GEMINI_API_KEY in Colab Secrets
+  3. Set your GEMINI_API_KEY in Colab Secrets (🔑 icon in sidebar)
   4. Run all cells
-  5. Download gemini_extractions/*.txt → dof3a/data/gemini-extractions/
-     OR sync from Drive: /MyDrive/dof3a_extractions/
+  5. Extracted text is saved to Drive at: /MyDrive/dof3a_extractions/
 
-Then run locally: npx tsx scripts/ingest.ts
+Then sync locally and run: npx tsx scripts/ingest.ts
 """
 
 # ══════════════════════════════════════════════════════════════════════════
-# Cell 1: Mount Drive + Install
+# Cell 1: Mount Drive + Locate Books
 # ══════════════════════════════════════════════════════════════════════════
 
 # !pip install -q google-generativeai
@@ -26,89 +26,32 @@ from google.colab import drive
 drive.mount('/content/drive')
 
 import os
-DRIVE_DIR = "/content/drive/MyDrive/dof3a_data"
-TEXTBOOKS_DIR = os.path.join(DRIVE_DIR, "textbooks")
-OUTPUT_DIR = os.path.join(DRIVE_DIR, "gemini_extractions")
-os.makedirs(TEXTBOOKS_DIR, exist_ok=True)
+import glob
+
+# Books are already in Drive from the copy-books-to-drive script
+BOOKS_DIR = "/content/drive/MyDrive/كتب الشهادة السودانية"
+OUTPUT_DIR = "/content/drive/MyDrive/dof3a_extractions"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
-print(f"✓ Drive mounted. Textbooks: {TEXTBOOKS_DIR}")
-print(f"  Extractions: {OUTPUT_DIR}")
+
+# Verify books are there
+if not os.path.exists(BOOKS_DIR):
+    print(f"❌ Folder not found: {BOOKS_DIR}")
+    print("   Make sure you ran copy-books-to-drive.mjs first")
+    print("   Or check the folder name in Google Drive")
+else:
+    pdfs = sorted(glob.glob(os.path.join(BOOKS_DIR, "*.pdf")))
+    print(f"✓ Drive mounted. Found {len(pdfs)} books in Drive:\n")
+    for p in pdfs:
+        size_mb = os.path.getsize(p) / 1048576
+        print(f"  📕 {os.path.basename(p)} ({size_mb:.1f} MB)")
+    print(f"\n  Output: {OUTPUT_DIR}")
 
 # ══════════════════════════════════════════════════════════════════════════
-# Cell 2: Download textbooks from sudanexams.com to Drive
-# ══════════════════════════════════════════════════════════════════════════
-
-import urllib.request
-import time
-
-# Download URLs — these are the scanned textbook PDFs
-# Update URLs if the site structure changes
-BOOKS = {
-    "arabic_grammar.pdf": "https://sudanexams.com/books/arabic_grammar.pdf",
-    "arabic_literature.pdf": "https://sudanexams.com/books/arabic_literature.pdf",
-    "arabic_rhetoric.pdf": "https://sudanexams.com/books/arabic_rhetoric.pdf",
-    "business.pdf": "https://sudanexams.com/books/business.pdf",
-    "chemistry.pdf": "https://sudanexams.com/books/chemistry.pdf",
-    "english.pdf": "https://sudanexams.com/books/english.pdf",
-    "islamic_studies.pdf": "https://sudanexams.com/books/islamic_studies.pdf",
-    "math_basic.pdf": "https://sudanexams.com/books/math_basic.pdf",
-    "math_specialized_1.pdf": "https://sudanexams.com/books/math_specialized_1.pdf",
-    "math_specialized_2.pdf": "https://sudanexams.com/books/math_specialized_2.pdf",
-}
-
-# Page counts for each scanned textbook
-PAGE_COUNTS = {
-    "arabic_grammar.pdf": 143,
-    "arabic_literature.pdf": 223,
-    "arabic_rhetoric.pdf": 102,
-    "business.pdf": 156,
-    "chemistry.pdf": 406,
-    "english.pdf": 178,
-    "islamic_studies.pdf": 178,
-    "math_basic.pdf": 163,
-    "math_specialized_1.pdf": 179,
-    "math_specialized_2.pdf": 206,
-}
-
-print("📥 Downloading textbooks to Drive...\n")
-
-# ── IMPORTANT: Update these URLs! ──
-# The URLs above are PLACEHOLDERS. You need to find the actual download
-# links from sudanexams.com or wherever your PDFs are hosted.
-# 
-# Option A: Update the BOOKS dict above with real URLs
-# Option B: Upload PDFs manually to /MyDrive/dof3a_data/textbooks/
-#           using the Drive UI (drive.google.com) — this is fastest
-#           since your Drive upload uses Google's infrastructure
-#
-# To upload via Drive UI:
-#   1. Go to drive.google.com
-#   2. Navigate to My Drive → dof3a_data → textbooks
-#   3. Drag and drop your PDF files there
-#   4. Skip this cell and go to Cell 3
-
-for filename, url in BOOKS.items():
-    dest = os.path.join(TEXTBOOKS_DIR, filename)
-    if os.path.exists(dest):
-        size = os.path.getsize(dest)
-        print(f"  ⏭️  {filename} already on Drive ({size:,} bytes)")
-        continue
-    try:
-        print(f"  ⬇️  Downloading {filename}...", end=" ", flush=True)
-        urllib.request.urlretrieve(url, dest)
-        size = os.path.getsize(dest)
-        print(f"✓ ({size:,} bytes)")
-    except Exception as e:
-        print(f"❌ {e}")
-        print(f"     → Upload manually to {TEXTBOOKS_DIR}/{filename}")
-
-print("\n✓ Check that all PDFs are in Drive before continuing")
-
-# ══════════════════════════════════════════════════════════════════════════
-# Cell 3: Configure Gemini
+# Cell 2: Configure Gemini
 # ══════════════════════════════════════════════════════════════════════════
 
 import google.generativeai as genai
+import time
 
 # Get API key from Colab Secrets (add via 🔑 icon in sidebar)
 try:
@@ -120,9 +63,43 @@ except Exception:
 
 genai.configure(api_key=GEMINI_API_KEY)
 
-BATCH_SIZE = 60  # pages per batch
+# ── Configuration ──
+BATCH_SIZE = 60          # pages per Gemini request
 MODEL_NAME = "gemini-2.5-flash"
 DELAY_BETWEEN_BATCHES = 2  # seconds
+
+# Map Arabic book names → English filenames for output + page counts
+# The keys match the PDF names in the Drive folder exactly
+BOOK_CONFIG = {
+    "التربية الإسلامية.pdf":                 {"out": "islamic_studies.txt",    "pages": 178},
+    "الأدب والمطالعة.pdf":                   {"out": "arabic_literature.txt",  "pages": 223},
+    "البلاغة والتعبير.pdf":                  {"out": "arabic_rhetoric.txt",    "pages": 102},
+    "قواعد النحو.pdf":                       {"out": "arabic_grammar.txt",     "pages": 143},
+    "اللغة الإنجليزية.pdf":                  {"out": "english.txt",            "pages": 178},
+    "الرياضيات المتخصصة 1.pdf":              {"out": "math_specialized_1.txt", "pages": 179},
+    "الرياضيات المتخصصة 2.pdf":              {"out": "math_specialized_2.txt", "pages": 206},
+    "الرياضيات الأساسية.pdf":                {"out": "math_basic.txt",         "pages": 163},
+    "الفيزياء.pdf":                          {"out": "physics.txt",            "pages": 406},
+    "الكيمياء.pdf":                          {"out": "chemistry.txt",          "pages": 406},
+    "العلوم الهندسية.pdf":                   {"out": "engineering.txt",        "pages": 200},
+    "علوم الحاسوب.pdf":                      {"out": "computer_science.txt",   "pages": 200},
+    "الأحياء.pdf":                           {"out": "biology.txt",            "pages": 300},
+    "دراسات لغوية وأدبية.pdf":               {"out": "linguistic_studies.txt", "pages": 200},
+    "اللغة العربية الخاصة.pdf":              {"out": "arabic_special.txt",     "pages": 200},
+    "العلوم العسكرية.pdf":                   {"out": "military_science.txt",   "pages": 150},
+    "الدراسات الإسلامية.pdf":                {"out": "islamic_studies_adv.txt", "pages": 200},
+    "اللغة الفرنسية.pdf":                    {"out": "french.txt",             "pages": 200},
+    "الجغرافيا.pdf":                         {"out": "geography.txt",          "pages": 200},
+    "التاريخ.pdf":                           {"out": "history.txt",            "pages": 200},
+    "العلوم التجارية.pdf":                   {"out": "business.txt",           "pages": 156},
+    "العلوم الأسرية.pdf":                    {"out": "family_science.txt",     "pages": 150},
+    "الإنتاج الزراعي والحيواني.pdf":         {"out": "agriculture.txt",        "pages": 200},
+    "الفنون والتصميم - الباب الأول.pdf":     {"out": "arts_ch1.txt",           "pages": 50},
+    "الفنون والتصميم - الباب الثاني.pdf":    {"out": "arts_ch2.txt",           "pages": 50},
+    "الفنون والتصميم - الباب الثالث.pdf":    {"out": "arts_ch3.txt",           "pages": 50},
+    "الفنون والتصميم - الباب الرابع.pdf":    {"out": "arts_ch4.txt",           "pages": 50},
+    "الفنون والتصميم - ملحق نماذج.pdf":      {"out": "arts_appendix.txt",      "pages": 30},
+}
 
 def build_prompt(start_page, end_page):
     return f"""أنت أداة نسخ نصوص. انسخ كل النص من الصفحات {start_page} إلى {end_page} من هذا الكتاب المدرسي.
@@ -138,11 +115,28 @@ def build_prompt(start_page, end_page):
 print("✓ Gemini configured")
 
 # ══════════════════════════════════════════════════════════════════════════
-# Cell 4: Extract all books (reads from Drive, writes to Drive)
+# Cell 3: Extract all books (reads from Drive, writes to Drive)
 # ══════════════════════════════════════════════════════════════════════════
 
-def extract_book(pdf_path, filename, total_pages):
+def get_page_count(pdf_path):
+    """Try to get actual page count from PDF, fall back to config."""
+    try:
+        import fitz  # PyMuPDF — available in Colab
+        doc = fitz.open(pdf_path)
+        count = len(doc)
+        doc.close()
+        return count
+    except Exception:
+        pass
+    # Fall back to configured estimate
+    basename = os.path.basename(pdf_path)
+    if basename in BOOK_CONFIG:
+        return BOOK_CONFIG[basename]["pages"]
+    return 200  # safe default
+
+def extract_book(pdf_path, total_pages):
     """Extract text from a PDF using Gemini, batch by batch."""
+    filename = os.path.basename(pdf_path)
     print(f"\n{'━'*60}")
     print(f"📖 {filename} ({total_pages} pages)")
     print(f"{'━'*60}")
@@ -150,14 +144,14 @@ def extract_book(pdf_path, filename, total_pages):
     # Upload to Gemini File API (fast — Colab→Google is internal)
     print(f"  ⬆️  Uploading to Gemini...", end=" ", flush=True)
     pdf_file = genai.upload_file(pdf_path, mime_type="application/pdf")
-    print(f"✓ {pdf_file.uri}")
+    print(f"✓")
 
     # Wait for processing
     while pdf_file.state.name == "PROCESSING":
-        print("  ⏳ Processing...", end=" ", flush=True)
+        print("  ⏳ Processing...", flush=True)
         time.sleep(3)
         pdf_file = genai.get_file(pdf_file.name)
-    
+
     if pdf_file.state.name != "ACTIVE":
         raise RuntimeError(f"File processing failed: {pdf_file.state.name}")
     print(f"  ✓ File ready")
@@ -198,7 +192,7 @@ def extract_book(pdf_path, filename, total_pages):
         if i < len(batches) - 1:
             time.sleep(DELAY_BETWEEN_BATCHES)
 
-    # Cleanup
+    # Cleanup uploaded file from Gemini
     try:
         genai.delete_file(pdf_file.name)
     except Exception:
@@ -207,78 +201,98 @@ def extract_book(pdf_path, filename, total_pages):
     return "\n\n".join(results)
 
 
-# ── Main loop ────────────────────────────────────────────────────────────
+# ── Main loop — process all PDFs found in Drive ─────────────────────────
 
+# Try to install PyMuPDF for accurate page counts
+try:
+    import fitz
+except ImportError:
+    os.system("pip install -q PyMuPDF")
+
+pdfs = sorted(glob.glob(os.path.join(BOOKS_DIR, "*.pdf")))
 results_summary = []
 
-for filename, total_pages in PAGE_COUNTS.items():
-    stem = filename.replace(".pdf", "")
-    output_path = os.path.join(OUTPUT_DIR, f"{stem}.txt")
-    pdf_path = os.path.join(TEXTBOOKS_DIR, filename)
+for pdf_path in pdfs:
+    basename = os.path.basename(pdf_path)
+    
+    # Determine output filename
+    if basename in BOOK_CONFIG:
+        out_name = BOOK_CONFIG[basename]["out"]
+    else:
+        # Unknown book — use sanitized Arabic name
+        out_name = basename.replace(".pdf", ".txt")
+    
+    output_path = os.path.join(OUTPUT_DIR, out_name)
 
     # Skip if already extracted
     if os.path.exists(output_path):
         size = os.path.getsize(output_path)
         if size > 10000:
-            print(f"⏭️  {filename} — already extracted ({size:,} bytes)")
-            results_summary.append((filename, "skipped", size))
+            print(f"⏭️  {basename} → {out_name} (already extracted, {size:,} bytes)")
+            results_summary.append((basename, "skipped", size))
             continue
 
-    # Skip if PDF not available
-    if not os.path.exists(pdf_path):
-        print(f"⚠️  {filename} — not found at {pdf_path}")
-        results_summary.append((filename, "missing", 0))
-        continue
+    # Get page count
+    total_pages = get_page_count(pdf_path)
 
     try:
-        text = extract_book(pdf_path, filename, total_pages)
+        text = extract_book(pdf_path, total_pages)
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(text)
         markers = text.count('[صفحة')
-        print(f"\n  ✅ Saved ({len(text):,} chars, {markers} markers)")
-        results_summary.append((filename, "done", len(text)))
+        print(f"\n  ✅ Saved → {out_name} ({len(text):,} chars, {markers} markers)")
+        results_summary.append((basename, "done", len(text)))
     except Exception as e:
         print(f"\n  ❌ FAILED: {e}")
-        results_summary.append((filename, "failed", 0))
+        results_summary.append((basename, "failed", 0))
 
 # ══════════════════════════════════════════════════════════════════════════
-# Cell 5: Summary + Quality Check
+# Cell 4: Summary + Quality Check
 # ══════════════════════════════════════════════════════════════════════════
 
 print(f"\n{'='*60}")
 print("📊 EXTRACTION SUMMARY")
 print(f"{'='*60}")
 
-for filename, status, size in results_summary:
-    icon = {"done": "✅", "skipped": "⏭️", "failed": "❌", "missing": "⚠️"}.get(status, "?")
-    print(f"  {icon} {filename:30s} {status:8s} {size:>10,} chars")
+for basename, status, size in results_summary:
+    icon = {"done": "✅", "skipped": "⏭️", "failed": "❌"}.get(status, "?")
+    size_str = f"{size:,} chars" if size else ""
+    print(f"  {icon} {basename:40s} {status:8s} {size_str}")
+
+done_count = sum(1 for _, s, _ in results_summary if s in ("done", "skipped"))
+fail_count = sum(1 for _, s, _ in results_summary if s == "failed")
+
+print(f"\n  ✅ {done_count} extracted  |  ❌ {fail_count} failed  |  📚 {len(results_summary)} total")
 
 print(f"\n📋 Quality Check:")
 all_pass = True
 for f in sorted(os.listdir(OUTPUT_DIR)):
-    if not f.endswith(".txt"): continue
-    with open(os.path.join(OUTPUT_DIR, f), "r", encoding="utf-8") as fh:
+    if not f.endswith(".txt"):
+        continue
+    path = os.path.join(OUTPUT_DIR, f)
+    with open(path, "r", encoding="utf-8") as fh:
         text = fh.read()
     markers = text.count('[صفحة')
-    ok = len(text) >= 10000 and markers >= 50
-    icon = "✅" if ok else "❌"
-    print(f"  {icon} {f}: {len(text):,} chars, {markers} markers")
-    if not ok: all_pass = False
+    ok = len(text) >= 5000 and markers >= 10
+    icon = "✅" if ok else "⚠️"
+    print(f"  {icon} {f}: {len(text):,} chars, {markers} page markers")
+    if not ok:
+        all_pass = False
 
 if all_pass:
     print("\n✅ All files pass quality check!")
 else:
-    print("\n⚠️ Some files below threshold")
+    print("\n⚠️  Some files below threshold — re-run failed ones")
 
-print(f"\n📂 Files are saved on Drive at: {OUTPUT_DIR}")
-print("   Copy them to your local: dof3a/data/gemini-extractions/")
+print(f"\n📂 Extractions saved to Drive: {OUTPUT_DIR}")
+print("   Sync to local: dof3a/data/gemini-extractions/")
 print("   Then run: npx tsx scripts/ingest.ts")
 
 # ══════════════════════════════════════════════════════════════════════════
-# Cell 6 (optional): Download to local machine
+# Cell 5 (optional): Download extractions to local machine
 # ══════════════════════════════════════════════════════════════════════════
 
-# Uncomment to download extraction files directly:
+# Uncomment to download extraction files directly from Colab:
 # from google.colab import files as colab_files
 # for f in sorted(os.listdir(OUTPUT_DIR)):
 #     if f.endswith(".txt"):

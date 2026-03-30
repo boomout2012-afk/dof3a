@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       ];
     }
 
-    const prompt = buildStudyGuidePrompt(contextTexts, topic);
+    const prompt = buildStudyGuidePrompt(contextTexts, topic, subjectId);
     const content = await getProvider().generateText(prompt);
 
     // Persist to DB if authenticated

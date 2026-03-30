@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       ];
     }
 
-    const prompt = buildQuizPrompt(contextTexts, count);
+    const prompt = buildQuizPrompt(contextTexts, count, subjectId);
     const response = await getProvider().generateText(prompt);
 
     // Parse JSON array from response — handle markdown fences

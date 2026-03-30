@@ -71,7 +71,7 @@ export async function ragChatStream(
         pageNumber: c.pageNumber,
       }))
     : ["لا يوجد محتوى من الكتاب المدرسي متاح حالياً. أجب من معرفتك العامة لكن وضّح للطالب أن الإجابة ليست من الكتاب المدرسي. لا تخترع أرقام صفحات أو فصول."];
-  const systemPrompt = buildChatPrompt(chunkMetas);
+  const systemPrompt = buildChatPrompt(chunkMetas, subjectId);
 
   // 3. Build the user prompt with history
   const userPrompt = buildUserPrompt(question, chatHistory);
@@ -106,7 +106,7 @@ export async function ragChat(
         pageNumber: c.pageNumber,
       }))
     : ["لا يوجد محتوى من الكتاب المدرسي متاح حالياً. أجب من معرفتك العامة لكن وضّح للطالب أن الإجابة ليست من الكتاب المدرسي. لا تخترع أرقام صفحات أو فصول."];
-  const systemPrompt = buildChatPrompt(chunkMetas);
+  const systemPrompt = buildChatPrompt(chunkMetas, subjectId);
 
   const userPrompt = buildUserPrompt(question, chatHistory);
   const provider = getProvider();
