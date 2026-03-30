@@ -123,15 +123,22 @@ interface CliOptions {
   dryRun: boolean;
   ragOnly: boolean;
   directOnly: boolean;
+  questionIds: string[] | null;
 }
 
 function parseArgs(): CliOptions {
   const args = process.argv.slice(2);
+  let questionIds: string[] | null = null;
+  const qIdx = args.indexOf("--questions");
+  if (qIdx !== -1 && args[qIdx + 1]) {
+    questionIds = args[qIdx + 1].split(",").map(s => s.trim());
+  }
   return {
     help: args.includes("--help") || args.includes("-h"),
     dryRun: args.includes("--dry-run"),
     ragOnly: args.includes("--rag-only"),
     directOnly: args.includes("--direct-only"),
+    questionIds,
   };
 }
 
@@ -470,20 +477,42 @@ ${answerB}
   const typed = data as GeminiResponse;
   const text = typed.candidates?.[0]?.content?.parts?.[0]?.text || "";
 
-  // Parse JSON from response
+  // Parse JSON from response — Arabic reasoning text can contain
+  // unescaped newlines and special chars that break JSON.parse.
   let parsed: JudgeResponse;
-  try {
-    // Try direct parse first
-    parsed = JSON.parse(text);
-  } catch {
+
+  function sanitizeJsonString(raw: string): string {
+    // Replace unescaped control characters inside JSON string values.
+    // Walk through the string: inside double-quoted segments, replace
+    // literal newlines/tabs with escaped versions.
+    return raw.replace(
+      /"(?:[^"\\]|\\.)*"/g,
+      (match) => match
+        .replace(/(?<!\\)\n/g, "\\n")
+        .replace(/(?<!\\)\r/g, "\\r")
+        .replace(/(?<!\\)\t/g, "\\t")
+    );
+  }
+
+  function tryParse(raw: string): JudgeResponse | null {
+    try { return JSON.parse(raw); } catch { /* fall through */ }
+    try { return JSON.parse(sanitizeJsonString(raw)); } catch { /* fall through */ }
+    return null;
+  }
+
+  // Try direct parse first
+  parsed = tryParse(text)!;
+  if (!parsed) {
     // Try extracting JSON from markdown fences
     const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
     const jsonStr = fenceMatch ? fenceMatch[1].trim() : text;
     const jsonMatch = jsonStr.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
+    if (jsonMatch) {
+      parsed = tryParse(jsonMatch[0])!;
+    }
+    if (!parsed) {
       throw new Error(`evaluate-rag: Judge returned non-JSON response: ${text.slice(0, 200)}`);
     }
-    parsed = JSON.parse(jsonMatch[0]);
   }
 
   // Map back to RAG/direct based on randomization
@@ -766,7 +795,16 @@ async function main(): Promise<void> {
   }
 
   // Run evaluation
-  const evalResults = await runEvaluation(validation.questions, options);
+  let questions = validation.questions;
+  if (options.questionIds) {
+    questions = questions.filter(q => options.questionIds!.includes(q.id));
+    if (questions.length === 0) {
+      console.log(`\n❌ No questions match IDs: ${options.questionIds.join(", ")}`);
+      process.exit(1);
+    }
+    console.log(`\n🔎 Filtered to ${questions.length} questions: ${options.questionIds.join(", ")}`);
+  }
+  const evalResults = await runEvaluation(questions, options);
 
   // Write results
   const resultsDir = path.dirname(RESULTS_PATH);
