@@ -109,7 +109,6 @@ print("\n✓ Check that all PDFs are in Drive before continuing")
 # ══════════════════════════════════════════════════════════════════════════
 
 import google.generativeai as genai
-import re
 
 # Get API key from Colab Secrets (add via 🔑 icon in sidebar)
 try:
@@ -184,7 +183,7 @@ def extract_book(pdf_path, filename, total_pages):
                 )
                 text = response.text or ""
                 results.append(text)
-                markers = len(re.findall(r'\[صفحة', text))
+                markers = text.count('[صفحة')
                 print(f"✓ {len(text):,} chars, {markers} markers")
                 break
             except Exception as e:
@@ -235,7 +234,7 @@ for filename, total_pages in PAGE_COUNTS.items():
         text = extract_book(pdf_path, filename, total_pages)
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(text)
-        markers = len(re.findall(r'\[صفحة', text))
+        markers = text.count('[صفحة')
         print(f"\n  ✅ Saved ({len(text):,} chars, {markers} markers)")
         results_summary.append((filename, "done", len(text)))
     except Exception as e:
@@ -260,7 +259,7 @@ for f in sorted(os.listdir(OUTPUT_DIR)):
     if not f.endswith(".txt"): continue
     with open(os.path.join(OUTPUT_DIR, f), "r", encoding="utf-8") as fh:
         text = fh.read()
-    markers = len(re.findall(r'\[صفحة', text))
+    markers = text.count('[صفحة')
     ok = len(text) >= 10000 and markers >= 50
     icon = "✅" if ok else "❌"
     print(f"  {icon} {f}: {len(text):,} chars, {markers} markers")
