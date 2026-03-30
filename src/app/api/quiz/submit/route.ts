@@ -1,15 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { buildGradingPrompt } from "@/lib/rag/prompts";
+import { getProvider } from "@/lib/ai";
+import { parseGradingResponse } from "@/lib/quiz-grading";
+import type { QuestionType } from "@/lib/quiz-types";
 
 interface AnswerEntry {
   questionId: string;
   answer: string;
 }
 
+interface QuestionRow {
+  id: string;
+  question_text: string;
+  question_type: QuestionType;
+  correct_answer: string;
+  options: Record<string, string> | null;
+  explanation: string | null;
+  max_score: number;
+}
+
+/** Per-question scoring result, used internally and in the response */
+interface QuestionScore {
+  questionId: string;
+  score: number;
+  maxScore: number;
+  feedback: string | null;
+}
+
 /**
  * POST /api/quiz/submit
- * Submit answers for a quiz: scores it, marks it completed, updates progress.
+ * Submit answers for a quiz: scores MCQ deterministically, AI-grades non-MCQ,
+ * marks quiz completed, and updates progress.
+ *
  * Body: { quizId: string, answers: [{questionId, answer}] }
+ *
+ * Backward compatible: all-MCQ quizzes score instantly with no AI calls.
  */
 export async function POST(req: NextRequest) {
   const supabase = createServerSupabaseClient();
@@ -56,10 +82,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Fetch all questions for this quiz
+  // Fetch questions with question_type and max_score for scoring branches
   const { data: questions, error: questionsError } = await supabase
     .from("quiz_questions")
-    .select("id, correct_answer")
+    .select("id, question_text, question_type, correct_answer, options, explanation, max_score")
     .eq("quiz_id", quizId);
 
   if (questionsError || !questions || questions.length === 0) {
@@ -70,35 +96,140 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Build lookup for correct answers
-  const correctAnswerMap = new Map(
-    questions.map((q) => [q.id as string, q.correct_answer as string])
-  );
+  const typedQuestions = questions as QuestionRow[];
 
-  // Score and update each question's user_answer
-  let correctCount = 0;
-  for (const entry of answers) {
-    const correctAnswer = correctAnswerMap.get(entry.questionId);
-    if (correctAnswer === undefined) continue; // skip unknown question IDs
+  // Build answer lookup
+  const answerMap = new Map(answers.map((a) => [a.questionId, a.answer]));
 
-    const isCorrect = entry.answer === correctAnswer;
-    if (isCorrect) correctCount++;
+  // Separate MCQ from non-MCQ questions
+  const mcqQuestions = typedQuestions.filter((q) => q.question_type === "mcq");
+  const nonMcqQuestions = typedQuestions.filter((q) => q.question_type !== "mcq");
 
+  // Resolve subject slug for grading prompt context
+  let subjectSlug: string | undefined;
+  if (quiz.subject_id && nonMcqQuestions.length > 0) {
+    const { data: subject } = await supabase
+      .from("subjects")
+      .select("id")
+      .eq("id", quiz.subject_id)
+      .single();
+    subjectSlug = subject?.id;
+  }
+
+  // --- Score MCQ deterministically ---
+  const questionScores: QuestionScore[] = [];
+
+  for (const q of mcqQuestions) {
+    const studentAnswer = answerMap.get(q.id);
+    if (studentAnswer === undefined) continue;
+
+    const isCorrect = studentAnswer === q.correct_answer;
+    const maxScore = q.max_score ?? 1;
+
+    questionScores.push({
+      questionId: q.id,
+      score: isCorrect ? maxScore : 0,
+      maxScore,
+      feedback: null,
+    });
+
+    // Update user_answer
     const { error: updateError } = await supabase
       .from("quiz_questions")
-      .update({ user_answer: entry.answer })
-      .eq("id", entry.questionId);
+      .update({ user_answer: studentAnswer })
+      .eq("id", q.id);
 
     if (updateError) {
       console.error(
-        `[quiz/submit] Failed to update question ${entry.questionId}:`,
+        `[quiz/submit] Failed to update MCQ question ${q.id}:`,
         updateError.message
       );
     }
   }
 
-  const totalQuestions = questions.length;
-  const scorePercent = Math.round((correctCount / totalQuestions) * 100);
+  // --- AI-grade non-MCQ questions ---
+  if (nonMcqQuestions.length > 0) {
+    const provider = getProvider();
+
+    for (const q of nonMcqQuestions) {
+      const studentAnswer = answerMap.get(q.id);
+      if (studentAnswer === undefined) continue;
+
+      const maxScore = q.max_score ?? 2;
+      let score = 0;
+      let feedback: string | null = null;
+
+      // Handle empty student answer without AI call
+      if (!studentAnswer.trim()) {
+        feedback = "لم يتم تقديم إجابة.";
+      } else {
+        try {
+          const startTime = Date.now();
+
+          const prompt = buildGradingPrompt({
+            question: q.question_text,
+            correctAnswer: q.correct_answer,
+            studentAnswer,
+            explanation: q.explanation ?? "",
+            subjectSlug,
+          });
+
+          const response = await provider.generateText(prompt);
+          const parsed = parseGradingResponse(response, maxScore);
+          score = parsed.score;
+          feedback = parsed.feedback;
+
+          const elapsed = Date.now() - startTime;
+          console.log(
+            `[quiz/submit] AI graded question ${q.id} in ${elapsed}ms — score: ${score}/${maxScore}`
+          );
+        } catch (err) {
+          console.error(
+            `[quiz/submit] Failed to AI-grade question ${q.id}:`,
+            err instanceof Error ? err.message : err
+          );
+          feedback = "فشل التصحيح الآلي — يرجى المحاولة لاحقاً.";
+          score = 0;
+        }
+      }
+
+      questionScores.push({
+        questionId: q.id,
+        score,
+        maxScore,
+        feedback,
+      });
+
+      // Update user_answer + grading_feedback
+      const { error: updateError } = await supabase
+        .from("quiz_questions")
+        .update({
+          user_answer: studentAnswer,
+          grading_feedback: feedback,
+        })
+        .eq("id", q.id);
+
+      if (updateError) {
+        console.error(
+          `[quiz/submit] Failed to update non-MCQ question ${q.id}:`,
+          updateError.message
+        );
+      }
+    }
+  }
+
+  // --- Compute weighted score ---
+  const totalEarned = questionScores.reduce((sum, qs) => sum + qs.score, 0);
+  const totalPossible = questionScores.reduce((sum, qs) => sum + qs.maxScore, 0);
+  const scorePercent = totalPossible > 0
+    ? Math.round((totalEarned / totalPossible) * 100)
+    : 0;
+
+  // Backward compat: correctCount for MCQ display
+  const correctCount = mcqQuestions.filter((q) => {
+    const qs = questionScores.find((s) => s.questionId === q.id);
+    return qs && qs.score === qs.maxScore;
+  }).length;
 
   // Mark quiz as completed with score
   const { error: quizUpdateError } = await supabase
@@ -117,16 +248,15 @@ export async function POST(req: NextRequest) {
   // Log activity and update subject progress
   if (quiz.subject_id) {
     try {
-      // Log activity
+      const totalQuestions = typedQuestions.length;
       await supabase.from("activity_log").insert({
         user_id: user.id,
         activity_type: "quiz",
         subject_id: quiz.subject_id,
-        title: `اختبار - ${correctCount}/${totalQuestions}`,
+        title: `اختبار - ${scorePercent}%`,
         metadata: { quizId, score: scorePercent, correctCount, totalQuestions },
       });
 
-      // Update subject_progress
       const { data: existing } = await supabase
         .from("subject_progress")
         .select("*")
@@ -164,15 +294,27 @@ export async function POST(req: NextRequest) {
   // Fetch questions with answers for the response
   const { data: resultQuestions } = await supabase
     .from("quiz_questions")
-    .select("id, question_text, options, correct_answer, user_answer, explanation, order_num")
+    .select("id, question_text, question_type, options, correct_answer, user_answer, explanation, max_score, grading_feedback, order_num")
     .eq("quiz_id", quizId)
     .order("order_num", { ascending: true });
+
+  // Attach per-question scoring to response
+  const scoreMap = new Map(questionScores.map((qs) => [qs.questionId, qs]));
+  const questionsWithScoring = (resultQuestions ?? []).map((rq) => {
+    const qs = scoreMap.get(rq.id as string);
+    return {
+      ...rq,
+      score: qs?.score ?? null,
+      maxScore: qs?.maxScore ?? null,
+      feedback: qs?.feedback ?? null,
+    };
+  });
 
   return NextResponse.json({
     quizId,
     score: scorePercent,
     correctCount,
-    totalQuestions,
-    questions: resultQuestions ?? [],
+    totalQuestions: typedQuestions.length,
+    questions: questionsWithScoring,
   });
 }
