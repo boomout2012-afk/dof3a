@@ -65,32 +65,56 @@ interface Manifest {
 // Subject slug → English name for DB lookup (mirrors ingest.ts SUBJECT_NAMES)
 // ---------------------------------------------------------------------------
 const SUBJECT_NAMES: Record<string, string> = {
+  // Common
   islamic: "Islamic Studies",
   arabic: "Arabic Language",
   english: "English Language",
+  // Sciences mandatory
   math: "Mathematics",
   physics: "Physics",
   chemistry: "Chemistry",
+  // Sciences electives
   biology: "Biology",
+  computer_science: "Computer Science",
+  engineering: "Engineering",
+  family_science: "Family Science",
+  // Arts mandatory
+  math_basic: "Basic Mathematics",
   geography: "Geography",
   history: "History",
-  business: "Business Administration",
-  accounting: "Accounting",
+  // Arts electives
+  islamic_studies: "Islamic Studies Advanced",
+  english_literature: "English Literature",
+  french: "French",
+  // Shared elective
+  arts_design: "Arts & Design",
 };
 
 // Arabic names for chapter field formatting
 const SUBJECT_ARABIC: Record<string, string> = {
+  // Common
   islamic: "التربية الإسلامية",
   arabic: "اللغة العربية",
   english: "اللغة الإنجليزية",
-  math: "الرياضيات",
+  // Sciences mandatory
+  math: "الرياضيات المتخصصة",
   physics: "الفيزياء",
   chemistry: "الكيمياء",
+  // Sciences electives
   biology: "الأحياء",
+  computer_science: "علوم الحاسوب",
+  engineering: "العلوم الهندسية",
+  family_science: "العلوم الأسرية",
+  // Arts mandatory
+  math_basic: "الرياضيات الأساسية",
   geography: "الجغرافيا",
   history: "التاريخ",
-  business: "إدارة الأعمال",
-  accounting: "المحاسبة",
+  // Arts electives
+  islamic_studies: "الدراسات الإسلامية",
+  english_literature: "الأدب الإنجليزي",
+  french: "اللغة الفرنسية",
+  // Shared elective
+  arts_design: "الفنون والتصميم",
 };
 
 // ---------------------------------------------------------------------------

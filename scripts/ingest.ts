@@ -116,16 +116,29 @@ const ALL_FILES = Object.keys(FILE_TO_SUBJECT);
 // ---------------------------------------------------------------------------
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
+const FORCE = args.includes("--force");
+const CLEAR = args.includes("--clear");
 const HELP = args.includes("--help") || args.includes("-h");
+
+// --file <pattern> — process only files whose name contains the pattern
+const fileFilterIdx = args.indexOf("--file");
+const FILE_FILTER = fileFilterIdx !== -1 ? args[fileFilterIdx + 1] ?? null : null;
 
 if (HELP) {
   console.log(`
 Dof3a Textbook + Exam Guide Ingestion Pipeline
 
 Usage:
-  npx tsx scripts/ingest.ts              Process all 25 textbooks + exam guide
-  npx tsx scripts/ingest.ts --dry-run    Parse + chunk only, no DB/embedding writes
-  npx tsx scripts/ingest.ts --help       Show this help
+  npx tsx scripts/ingest.ts                     Process all 25 textbooks + exam guide
+  npx tsx scripts/ingest.ts --dry-run            Parse + chunk only, no DB/embedding writes
+  npx tsx scripts/ingest.ts --force              Try pdfjs fallback when Gemini extraction is missing (don't skip)
+  npx tsx scripts/ingest.ts --clear              Wipe ALL existing chunks + documents before ingesting (clean slate)
+  npx tsx scripts/ingest.ts --file <pattern>     Process only files matching pattern (e.g. --file math)
+  npx tsx scripts/ingest.ts --help               Show this help
+
+Flags can be combined:
+  npx tsx scripts/ingest.ts --clear --force --dry-run
+  npx tsx scripts/ingest.ts --clear --file physics
 
 Environment variables:
   NEXT_PUBLIC_SUPABASE_URL     Supabase project URL
@@ -332,6 +345,17 @@ async function ingestFile(
     }
   }
 
+  // --force: fall back to pdfjs extraction when Gemini extraction is missing
+  if (!text && FORCE && !GOOD_PDFJS.has(filename)) {
+    const pdfPath = join(DATA_DIR, filename);
+    if (existsSync(pdfPath)) {
+      console.log("  🔄 --force: falling back to pdfjs extraction");
+      text = await extractPdfText(pdfPath);
+    } else {
+      console.log("  ⚠ --force: PDF file not on disk either, cannot extract");
+    }
+  }
+
   if (!text) {
     stats.skipped = true;
     stats.error = "No text extracted";
@@ -373,20 +397,22 @@ async function ingestFile(
   }
 
   // --- Step 4: Clean-and-replace — delete existing documents for this file ---
-  // We delete by matching title (since multiple files map to the same subject)
+  // Skip when --clear was used (DB already wiped)
   const docTitle = filename.replace(".pdf", "").replace(/_/g, " ");
-  const { data: oldDocs } = await supabase
-    .from("documents")
-    .select("id")
-    .eq("subject_id", subjectId)
-    .eq("title", docTitle);
+  if (!CLEAR) {
+    const { data: oldDocs } = await supabase
+      .from("documents")
+      .select("id")
+      .eq("subject_id", subjectId)
+      .eq("title", docTitle);
 
-  if (oldDocs && oldDocs.length > 0) {
-    for (const d of oldDocs) {
-      await supabase.from("chunks").delete().eq("document_id", d.id);
-      await supabase.from("documents").delete().eq("id", d.id);
+    if (oldDocs && oldDocs.length > 0) {
+      for (const d of oldDocs) {
+        await supabase.from("chunks").delete().eq("document_id", d.id);
+        await supabase.from("documents").delete().eq("id", d.id);
+      }
+      console.log(`  🗑️  Deleted ${oldDocs.length} old document(s) for "${docTitle}"`);
     }
-    console.log(`  🗑️  Deleted ${oldDocs.length} old document(s) for "${docTitle}"`);
   }
 
   // --- Step 5: Create document row ---
@@ -601,19 +627,22 @@ async function ingestExamGuide(
     }
 
     // Clean-and-replace: delete existing exam guide document for this subject
+    // Skip when --clear was used (DB already wiped)
     const docTitle = `exam_guide_${section.subject}`;
-    const { data: oldDocs } = await supabase!
-      .from("documents")
-      .select("id")
-      .eq("subject_id", subjectId)
-      .eq("title", docTitle);
+    if (!CLEAR) {
+      const { data: oldDocs } = await supabase!
+        .from("documents")
+        .select("id")
+        .eq("subject_id", subjectId)
+        .eq("title", docTitle);
 
-    if (oldDocs && oldDocs.length > 0) {
-      for (const d of oldDocs) {
-        await supabase!.from("chunks").delete().eq("document_id", d.id);
-        await supabase!.from("documents").delete().eq("id", d.id);
+      if (oldDocs && oldDocs.length > 0) {
+        for (const d of oldDocs) {
+          await supabase!.from("chunks").delete().eq("document_id", d.id);
+          await supabase!.from("documents").delete().eq("id", d.id);
+        }
+        console.log(`     🗑️  Deleted ${oldDocs.length} old exam guide doc(s)`);
       }
-      console.log(`     🗑️  Deleted ${oldDocs.length} old exam guide doc(s)`);
     }
 
     // Create document row
@@ -693,12 +722,27 @@ async function ingestExamGuide(
 async function main(): Promise<void> {
   console.log("🚀 Dof3a Textbook + Exam Guide Ingestion Pipeline");
   console.log(`   Mode: ${DRY_RUN ? "DRY RUN (no DB writes)" : "LIVE"}`);
-  console.log(`   Files: ${ALL_FILES.length} textbooks + exam guide\n`);
+  if (FORCE) console.log("   --force: pdfjs fallback enabled for missing Gemini extractions");
+  if (CLEAR) console.log("   --clear: will wipe ALL existing chunks + documents before ingesting");
+
+  // Apply --file filter if provided
+  const filesToProcess = FILE_FILTER
+    ? ALL_FILES.filter((f) => f.includes(FILE_FILTER))
+    : ALL_FILES;
+
+  if (FILE_FILTER) {
+    if (filesToProcess.length === 0) {
+      console.error(`❌ No files match pattern "${FILE_FILTER}". Available: ${ALL_FILES.join(", ")}`);
+      process.exit(1);
+    }
+    console.log(`   --file filter: "${FILE_FILTER}" → ${filesToProcess.length} file(s): ${filesToProcess.join(", ")}`);
+  }
+  console.log(`   Files: ${filesToProcess.length} textbook(s)${FILE_FILTER ? "" : " + exam guide"}\n`);
 
   // Validate PDF existence — only hard-fail for GOOD_PDFJS files (digital PDFs
   // that we extract directly). All others use Gemini extractions, and the
   // processing loop already handles missing extractions gracefully.
-  const requiredPdfs = ALL_FILES.filter((f) => GOOD_PDFJS.has(f));
+  const requiredPdfs = filesToProcess.filter((f) => GOOD_PDFJS.has(f));
   const missingRequired = requiredPdfs.filter(
     (f) => !existsSync(join(DATA_DIR, f))
   );
@@ -709,7 +753,7 @@ async function main(): Promise<void> {
   }
 
   // Warn about missing non-essential PDFs (Gemini-extracted ones)
-  const optionalMissing = ALL_FILES.filter(
+  const optionalMissing = filesToProcess.filter(
     (f) => !GOOD_PDFJS.has(f) && !existsSync(join(DATA_DIR, f))
   );
   if (optionalMissing.length > 0) {
@@ -718,7 +762,7 @@ async function main(): Promise<void> {
   }
 
   // Report Gemini extraction coverage for scanned files
-  const scannedFiles = ALL_FILES.filter((f) => !GOOD_PDFJS.has(f));
+  const scannedFiles = filesToProcess.filter((f) => !GOOD_PDFJS.has(f));
   const withGemini = scannedFiles.filter(
     (f) => existsSync(join(GEMINI_DIR, `${basename(f, ".pdf")}.txt`))
   );
@@ -727,18 +771,52 @@ async function main(): Promise<void> {
   );
   console.log(`   Gemini extractions: ${withGemini.length}/${scannedFiles.length} scanned files`);
   if (withoutGemini.length > 0) {
-    console.log(`   ⚠ Will skip (no extraction): ${withoutGemini.map(f => basename(f, ".pdf")).join(", ")}`);
+    if (FORCE) {
+      console.log(`   🔄 Will attempt pdfjs fallback for: ${withoutGemini.map(f => basename(f, ".pdf")).join(", ")}`);
+    } else {
+      console.log(`   ⚠ Will skip (no extraction, use --force for pdfjs fallback): ${withoutGemini.map(f => basename(f, ".pdf")).join(", ")}`);
+    }
   }
 
   let supabase: SupabaseClient | null = null;
   if (!DRY_RUN) {
     supabase = createSupabaseAdmin();
     console.log("✓ Supabase client initialized\n");
+
+    // --- --clear: wipe all existing chunks and documents ---
+    if (CLEAR) {
+      console.log("🗑️  --clear: Wiping all existing chunks and documents...");
+
+      // Delete all chunks first (FK dependency on documents)
+      const { error: chunksErr, count: chunksCount } = await supabase
+        .from("chunks")
+        .delete({ count: "exact" })
+        .neq("id", "00000000-0000-0000-0000-000000000000"); // match all rows
+
+      if (chunksErr) {
+        console.error(`   ✗ Failed to delete chunks: ${chunksErr.message}`);
+        process.exit(1);
+      }
+      console.log(`   ✓ Deleted ${chunksCount ?? "all"} chunks`);
+
+      // Delete all documents
+      const { error: docsErr, count: docsCount } = await supabase
+        .from("documents")
+        .delete({ count: "exact" })
+        .neq("id", "00000000-0000-0000-0000-000000000000"); // match all rows
+
+      if (docsErr) {
+        console.error(`   ✗ Failed to delete documents: ${docsErr.message}`);
+        process.exit(1);
+      }
+      console.log(`   ✓ Deleted ${docsCount ?? "all"} documents`);
+      console.log("   ✓ Database cleared — starting fresh\n");
+    }
   }
 
   const allStats: FileStats[] = [];
 
-  for (const filename of ALL_FILES) {
+  for (const filename of filesToProcess) {
     const subjectKey = FILE_TO_SUBJECT[filename];
     const fileStats = await ingestFile(filename, subjectKey, supabase!);
     allStats.push(fileStats);
@@ -771,8 +849,8 @@ async function main(): Promise<void> {
   console.log(`  Textbooks: ${totalChunks} chunks, ${totalEmbeddings} embeddings, ${totalStored} stored`);
   if (skipped > 0) console.log(`  ⚠ ${skipped} textbook(s) skipped`);
 
-  // --- Exam guide ---
-  const examStats = await ingestExamGuide(supabase);
+  // --- Exam guide (skip when --file filter is active) ---
+  const examStats = FILE_FILTER ? [] : await ingestExamGuide(supabase);
 
   if (examStats.length > 0) {
     console.log("\n" + "=".repeat(60));

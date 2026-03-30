@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { AIProvider } from "@/lib/ai/types";
 import { OllamaProvider } from "@/lib/ai/ollama";
+import { GeminiProvider } from "@/lib/ai/gemini";
 import { getProvider, _resetProvider } from "@/lib/ai/index";
 
 describe("AIProvider interface", () => {
@@ -25,7 +26,7 @@ describe("getProvider() factory", () => {
   it("returns a provider instance with default config", () => {
     const provider = getProvider();
     expect(provider).toBeDefined();
-    expect(provider).toBeInstanceOf(OllamaProvider);
+    expect(provider).toBeInstanceOf(GeminiProvider);
   });
 
   it("returns the same singleton instance on repeated calls", () => {
