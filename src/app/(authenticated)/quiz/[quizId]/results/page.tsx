@@ -3,11 +3,10 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import MathMarkdown from "@/components/MathMarkdown";
+import QuestionResult from "@/components/quiz/QuestionResult";
+import type { QuestionType } from "@/lib/quiz-types";
 import {
   Loader2,
-  Check,
-  X,
   ChevronLeft,
   RotateCcw,
   Trophy,
@@ -19,10 +18,13 @@ import {
 interface QuizQuestion {
   id: string;
   question_text: string;
-  options: Record<string, string>;
+  question_type: QuestionType;
+  options: Record<string, string> | null;
   correct_answer: string;
   user_answer: string | null;
   explanation: string | null;
+  max_score: number;
+  grading_feedback: string | null;
   order_num: number;
 }
 
@@ -120,9 +122,46 @@ export default function QuizResultsPage() {
     );
   }
 
+  // Compute score — weighted for mixed quizzes
+  const hasNonMCQ = questions.some((q) => q.question_type !== "mcq");
   const scorePercent = quiz.score ?? 0;
-  const correctCount = questions.filter(
-    (q) => q.user_answer === q.correct_answer
+
+  // Compute per-question scores for display
+  const questionScores = questions.map((q) => {
+    if (q.question_type === "mcq") {
+      const maxScore = q.max_score ?? 1;
+      return {
+        score: q.user_answer === q.correct_answer ? maxScore : 0,
+        maxScore,
+      };
+    }
+    // Non-MCQ: extract score from grading_feedback using the same logic
+    // The server stores the score in the grading_feedback text — parse it
+    const maxScore = q.max_score ?? 2;
+    if (!q.grading_feedback) return { score: 0, maxScore };
+    // Try to extract score from feedback text (same patterns as parseGradingResponse)
+    const patterns = [
+      /الدرجة\s*:\s*(\d+(?:\.\d+)?)/,
+      /الدرجة\s*=\s*(\d+(?:\.\d+)?)/,
+      /Score\s*:\s*(\d+(?:\.\d+)?)/i,
+      /\b(\d+(?:\.\d+)?)\s*\/\s*\d+/,
+    ];
+    for (const p of patterns) {
+      const m = q.grading_feedback.match(p);
+      if (m) {
+        const raw = parseFloat(m[1]);
+        return { score: Math.min(Math.max(0, raw), maxScore), maxScore };
+      }
+    }
+    return { score: 0, maxScore };
+  });
+
+  const totalEarned = questionScores.reduce((s, qs) => s + qs.score, 0);
+  const totalPossible = questionScores.reduce((s, qs) => s + qs.maxScore, 0);
+
+  // For MCQ-only quizzes, show "correct count" style
+  const mcqCorrectCount = questions.filter(
+    (q) => q.question_type === "mcq" && q.user_answer === q.correct_answer
   ).length;
 
   function scoreBannerClass(percent: number) {
@@ -157,9 +196,15 @@ export default function QuizResultsPage() {
             {scorePercent}%
           </span>
         </div>
-        <p className="text-lg text-text-primary mb-1">
-          {correctCount} / {questions.length} إجابة صحيحة
-        </p>
+        {hasNonMCQ ? (
+          <p className="text-lg text-text-primary mb-1">
+            {totalEarned} / {totalPossible} درجة
+          </p>
+        ) : (
+          <p className="text-lg text-text-primary mb-1">
+            {mcqCorrectCount} / {questions.length} إجابة صحيحة
+          </p>
+        )}
         <p className="text-text-secondary">
           {scorePercent >= 70
             ? "ممتاز! أحسنت 🎉"
@@ -187,93 +232,24 @@ export default function QuizResultsPage() {
         </button>
       )}
 
-      {/* Questions Review */}
-      {questions.map((q, qi) => {
-        const isCorrect = q.user_answer === q.correct_answer;
-        const wasAnswered = q.user_answer !== null;
-
-        return (
-          <div key={q.id} className="glass rounded-2xl p-6 mb-4">
-            {/* Question header with result indicator */}
-            <div className="flex items-start gap-3 mb-4">
-              <div
-                className={`mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold ${
-                  isCorrect
-                    ? "bg-teal-500/20 text-teal-400"
-                    : "bg-red-500/20 text-red-400"
-                }`}
-              >
-                {isCorrect ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
-              </div>
-              <div className="flex-1 font-bold text-text-primary">
-                <MathMarkdown
-                  content={`${q.order_num}. ${q.question_text}`}
-                  className="prose prose-sm max-w-none text-text-primary"
-                />
-              </div>
-            </div>
-
-            {/* Options */}
-            <div className="space-y-2">
-              {Object.entries(q.options).map(([key, value]) => {
-                const isThisCorrect = key === q.correct_answer;
-                const isUserChoice = key === q.user_answer;
-
-                return (
-                  <div
-                    key={key}
-                    className={`w-full text-right px-4 py-3 rounded-xl border-2 flex items-center gap-3 ${
-                      isThisCorrect
-                        ? "border-teal-500 bg-teal-500/10"
-                        : isUserChoice && !isThisCorrect
-                        ? "border-red-500 bg-red-500/10"
-                        : "border-border"
-                    }`}
-                  >
-                    <span className="font-bold text-text-muted min-w-[24px]">
-                      {key}
-                    </span>
-                    <span className="flex-1 text-text-primary">
-                      <MathMarkdown
-                        content={value}
-                        className="prose prose-sm max-w-none text-text-primary inline"
-                      />
-                    </span>
-                    {isThisCorrect && (
-                      <Check className="h-5 w-5 text-teal-400 shrink-0" />
-                    )}
-                    {isUserChoice && !isThisCorrect && (
-                      <X className="h-5 w-5 text-red-400 shrink-0" />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* User did not answer */}
-            {!wasAnswered && (
-              <p className="mt-3 text-sm text-text-muted italic">لم يتم الإجابة</p>
-            )}
-
-            {/* Explanation */}
-            {q.explanation && (
-              <>
-                <button
-                  onClick={() => toggleExplanation(qi)}
-                  className="mt-3 text-sm text-sand-400 hover:text-sand-300"
-                >
-                  {expandedExplanations.has(qi) ? "إخفاء الشرح" : "عرض الشرح"}
-                </button>
-                {expandedExplanations.has(qi) && (
-                  <div className="mt-3 p-4 bg-sand-500/5 border border-sand-500/20 rounded-xl text-sm text-text-secondary">
-                    <MathMarkdown content={q.explanation} />
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        );
-      })}
+      {/* Questions Review — using QuestionResult for all types */}
+      {questions.map((q, qi) => (
+        <QuestionResult
+          key={q.id}
+          question={q.question_text}
+          questionType={q.question_type}
+          orderNum={q.order_num}
+          userAnswer={q.user_answer}
+          correctAnswer={q.correct_answer}
+          explanation={q.explanation}
+          gradingFeedback={q.grading_feedback}
+          score={questionScores[qi].score}
+          maxScore={questionScores[qi].maxScore}
+          options={q.options}
+          explanationExpanded={expandedExplanations.has(qi)}
+          onToggleExplanation={() => toggleExplanation(qi)}
+        />
+      ))}
 
       {/* Actions */}
       <div className="flex gap-3 mt-6 mb-8">
@@ -286,9 +262,6 @@ export default function QuizResultsPage() {
         </Link>
         <Link
           href="/quiz"
-          onClick={() => {
-            // Set history tab via URL param — handled on quiz page
-          }}
           className="flex-1 py-3 border-2 border-border text-text-primary rounded-xl hover:bg-bg-card font-display font-bold transition-all flex items-center justify-center gap-2"
         >
           العودة للسجل

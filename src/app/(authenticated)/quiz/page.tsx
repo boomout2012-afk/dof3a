@@ -3,11 +3,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { useProfile } from "@/contexts/UserProfileContext";
 import MathMarkdown from "@/components/MathMarkdown";
+import QuestionRenderer from "@/components/quiz/QuestionRenderer";
+import QuestionResult from "@/components/quiz/QuestionResult";
+import type { QuestionType } from "@/lib/quiz-types";
 import {
   ClipboardList,
   Loader2,
-  Check,
-  X,
   RotateCcw,
   History,
   PenLine,
@@ -22,9 +23,27 @@ import Link from "next/link";
 interface GeneratedQuestion {
   id?: string; // DB ID, present when user is authenticated
   question: string;
-  options: Record<string, string>;
+  type: QuestionType;
+  options: Record<string, string> | null;
   correctAnswer: string;
   explanation?: string;
+}
+
+/** Per-question result returned from the submit endpoint */
+interface QuestionResultData {
+  id: string;
+  question_text: string;
+  question_type: QuestionType;
+  options: Record<string, string> | null;
+  correct_answer: string;
+  user_answer: string | null;
+  explanation: string | null;
+  max_score: number;
+  grading_feedback: string | null;
+  order_num: number;
+  score: number | null;
+  maxScore: number | null;
+  feedback: string | null;
 }
 
 /** Quiz history entry from GET /api/quiz/history */
@@ -55,12 +74,18 @@ export default function QuizPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [expandedExplanation, setExpandedExplanation] = useState<number | null>(null);
-  const [score, setScore] = useState<{ correct: number; total: number; percent: number } | null>(null);
+  const [score, setScore] = useState<{ earned: number; total: number; percent: number } | null>(null);
+  /** Per-question result data from the submit endpoint */
+  const [resultQuestions, setResultQuestions] = useState<QuestionResultData[]>([]);
 
   /* history state */
   const [tab, setTab] = useState<Tab>("quiz");
   const [history, setHistory] = useState<QuizHistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+
+  /* ---------- derived ---------- */
+
+  const hasNonMCQ = questions.some((q) => q.type !== "mcq");
 
   /* ---------- generate quiz ---------- */
 
@@ -72,6 +97,8 @@ export default function QuizPage() {
     setSubmitted(false);
     setScore(null);
     setQuizId(null);
+    setResultQuestions([]);
+    setExpandedExplanation(null);
 
     try {
       const res = await fetch("/api/quiz/generate", {
@@ -81,7 +108,12 @@ export default function QuizPage() {
       });
       if (!res.ok) throw new Error("generate failed");
       const data = await res.json();
-      setQuestions(data.questions || []);
+      // Normalize: ensure every question has a type, defaulting to 'mcq'
+      const normalized = (data.questions || []).map((q: Record<string, unknown>) => ({
+        ...q,
+        type: (q.type || "mcq") as QuestionType,
+      }));
+      setQuestions(normalized);
       setQuizId(data.quizId ?? null);
     } catch {
       alert("حدث خطأ في إنشاء الامتحان");
@@ -90,11 +122,11 @@ export default function QuizPage() {
     }
   }
 
-  /* ---------- select answer ---------- */
+  /* ---------- select/change answer ---------- */
 
-  function selectAnswer(questionIndex: number, option: string) {
+  function handleAnswerChange(questionIndex: number, value: string) {
     if (submitted || submitting) return;
-    setAnswers((prev) => ({ ...prev, [questionIndex]: option }));
+    setAnswers((prev) => ({ ...prev, [questionIndex]: value }));
   }
 
   /* ---------- submit quiz ---------- */
@@ -107,7 +139,7 @@ export default function QuizPage() {
     if (quizId) {
       try {
         const answerEntries = questions.map((q, idx) => ({
-          questionId: q.id!, // DB ID from generate
+          questionId: q.id!,
           answer: answers[idx] || "",
         }));
 
@@ -120,9 +152,22 @@ export default function QuizPage() {
         if (!res.ok) throw new Error("submit failed");
         const data = await res.json();
 
+        // The submit endpoint returns per-question scoring
+        setResultQuestions(data.questions || []);
+
+        // Use weighted score from server
+        const totalEarned = (data.questions || []).reduce(
+          (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
+          0
+        );
+        const totalPossible = (data.questions || []).reduce(
+          (sum: number, q: QuestionResultData) => sum + (q.maxScore ?? q.max_score ?? 1),
+          0
+        );
+
         setScore({
-          correct: data.correctCount,
-          total: data.totalQuestions,
+          earned: totalEarned,
+          total: totalPossible,
           percent: data.score,
         });
         setSubmitted(true);
@@ -139,15 +184,30 @@ export default function QuizPage() {
   }
 
   function clientSideScore() {
-    const correct = questions.reduce(
-      (acc, q, i) => (answers[i] === q.correctAnswer ? acc + 1 : acc),
+    // Client-side can only score MCQ questions deterministically
+    const mcqQuestions = questions.filter((q) => q.type === "mcq");
+    const mcqCorrect = mcqQuestions.reduce(
+      (acc, q, _i) => {
+        const idx = questions.indexOf(q);
+        return answers[idx] === q.correctAnswer ? acc + 1 : acc;
+      },
       0
     );
-    setScore({
-      correct,
-      total: questions.length,
-      percent: Math.round((correct / questions.length) * 100),
-    });
+
+    if (hasNonMCQ) {
+      // Can only score MCQ portion client-side
+      setScore({
+        earned: mcqCorrect,
+        total: mcqQuestions.length,
+        percent: mcqQuestions.length > 0 ? Math.round((mcqCorrect / mcqQuestions.length) * 100) : 0,
+      });
+    } else {
+      setScore({
+        earned: mcqCorrect,
+        total: questions.length,
+        percent: Math.round((mcqCorrect / questions.length) * 100),
+      });
+    }
     setSubmitted(true);
   }
 
@@ -160,6 +220,7 @@ export default function QuizPage() {
     setScore(null);
     setQuizId(null);
     setExpandedExplanation(null);
+    setResultQuestions([]);
   }
 
   /* ---------- load history ---------- */
@@ -186,7 +247,13 @@ export default function QuizPage() {
 
   /* ---------- helpers ---------- */
 
-  const allAnswered = Object.keys(answers).length >= questions.length && questions.length > 0;
+  const allAnswered = questions.length > 0 && questions.every((q, idx) => {
+    const ans = answers[idx];
+    if (!ans) return false;
+    // Non-MCQ needs non-empty trimmed text
+    if (q.type !== "mcq") return ans.trim().length > 0;
+    return true;
+  });
 
   function formatDate(iso: string) {
     const d = new Date(iso);
@@ -208,6 +275,14 @@ export default function QuizPage() {
     if (percent >= 50) return "bg-sand-500/10 border-sand-500/30";
     return "bg-red-500/10 border-red-500/30";
   }
+
+  /* ---------- submit button text ---------- */
+
+  const submitButtonText = submitting
+    ? hasNonMCQ
+      ? "جاري التصحيح..."
+      : "جاري التسليم..."
+    : "تسليم الامتحان";
 
   /* ---------- render ---------- */
 
@@ -299,15 +374,30 @@ export default function QuizPage() {
                   className={`rounded-2xl p-6 mb-6 text-center border-2 ${scoreBannerClass(score.percent)}`}
                 >
                   <p className="text-3xl font-display font-bold text-text-primary mb-2">
-                    {score.correct} / {score.total}
+                    {score.percent}%
                   </p>
-                  <p className="text-text-secondary">
+                  {hasNonMCQ ? (
+                    <p className="text-text-secondary text-sm">
+                      {score.earned} / {score.total} درجة
+                    </p>
+                  ) : (
+                    <p className="text-text-secondary text-sm">
+                      {score.earned} / {score.total} إجابة صحيحة
+                    </p>
+                  )}
+                  <p className="text-text-secondary mt-1">
                     {score.percent >= 70
                       ? "ممتاز! أحسنت 🎉"
                       : score.percent >= 50
                       ? "جيد، واصل المذاكرة 💪"
                       : "محتاج تراجع أكثر 📚"}
                   </p>
+                  {/* Non-MCQ disclaimer for client-side scoring */}
+                  {hasNonMCQ && !quizId && submitted && (
+                    <p className="text-sand-400 text-xs mt-2">
+                      يرجى تسجيل الدخول للتصحيح الآلي للأسئلة غير الاختيارية
+                    </p>
+                  )}
                   {quizId && (
                     <Link
                       href={`/quiz/${quizId}/results`}
@@ -319,77 +409,59 @@ export default function QuizPage() {
                 </div>
               )}
 
-              {questions.map((q, qi) => {
-                const questionText = q.question;
-                const correctKey = q.correctAnswer;
-
-                return (
-                  <div key={qi} className="glass rounded-2xl p-6 mb-4">
-                    <p className="font-bold text-text-primary mb-4">
-                      <MathMarkdown
-                        content={`${qi + 1}. ${questionText}`}
-                        className="prose prose-sm max-w-none text-text-primary inline"
-                      />
-                    </p>
-                    <div className="space-y-2">
-                      {Object.entries(q.options).map(([key, value]) => {
-                        const isSelected = answers[qi] === key;
-                        const isCorrect = key === correctKey;
-                        const showResult = submitted;
-
-                        return (
-                          <button
-                            key={key}
-                            onClick={() => selectAnswer(qi, key)}
-                            className={`w-full text-right px-4 py-3 rounded-xl border-2 transition-all flex items-center gap-3 ${
-                              showResult && isCorrect
-                                ? "border-teal-500 bg-teal-500/10"
-                                : showResult && isSelected && !isCorrect
-                                ? "border-red-500 bg-red-500/10"
-                                : isSelected
-                                ? "border-sand-500 bg-sand-500/5"
-                                : "border-border hover:border-border-light"
-                            }`}
-                          >
-                            <span className="font-bold text-text-muted min-w-[24px]">
-                              {key}
-                            </span>
-                            <span className="flex-1 text-text-primary">
-                              <MathMarkdown
-                                content={value}
-                                className="prose prose-sm max-w-none text-text-primary inline"
-                              />
-                            </span>
-                            {showResult && isCorrect && (
-                              <Check className="h-5 w-5 text-teal-400 shrink-0" />
-                            )}
-                            {showResult && isSelected && !isCorrect && (
-                              <X className="h-5 w-5 text-red-400 shrink-0" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Explanation */}
-                    {submitted && q.explanation && (
-                      <button
-                        onClick={() =>
+              {/* Render questions — show results inline after submission */}
+              {!submitted
+                ? questions.map((q, qi) => (
+                    <QuestionRenderer
+                      key={qi}
+                      question={q.question}
+                      questionType={q.type}
+                      questionIndex={qi}
+                      answer={answers[qi] || ""}
+                      onAnswerChange={(val) => handleAnswerChange(qi, val)}
+                      submitted={false}
+                      disabled={false}
+                      options={q.options}
+                      correctAnswer={q.correctAnswer}
+                    />
+                  ))
+                : /* After submission: show inline results */
+                  resultQuestions.length > 0
+                  ? resultQuestions.map((rq, qi) => (
+                      <QuestionResult
+                        key={rq.id}
+                        question={rq.question_text}
+                        questionType={rq.question_type}
+                        orderNum={rq.order_num}
+                        userAnswer={rq.user_answer}
+                        correctAnswer={rq.correct_answer}
+                        explanation={rq.explanation}
+                        gradingFeedback={rq.grading_feedback}
+                        score={rq.score}
+                        maxScore={rq.max_score}
+                        options={rq.options}
+                        explanationExpanded={expandedExplanation === qi}
+                        onToggleExplanation={() =>
                           setExpandedExplanation(expandedExplanation === qi ? null : qi)
                         }
-                        className="mt-3 text-sm text-sand-400 hover:text-sand-300"
-                      >
-                        {expandedExplanation === qi ? "إخفاء الشرح" : "عرض الشرح"}
-                      </button>
-                    )}
-                    {expandedExplanation === qi && q.explanation && (
-                      <div className="mt-3 p-4 bg-sand-500/5 border border-sand-500/20 rounded-xl text-sm text-text-secondary">
-                        <MathMarkdown content={q.explanation} />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                      />
+                    ))
+                  : /* Fallback for client-side scoring (no resultQuestions from server) */
+                    questions.map((q, qi) => (
+                      <QuestionRenderer
+                        key={qi}
+                        question={q.question}
+                        questionType={q.type}
+                        questionIndex={qi}
+                        answer={answers[qi] || ""}
+                        onAnswerChange={() => {}}
+                        submitted={true}
+                        disabled={true}
+                        options={q.options}
+                        correctAnswer={q.correctAnswer}
+                      />
+                    ))
+              }
 
               {/* Actions */}
               <div className="flex gap-3">
@@ -402,10 +474,10 @@ export default function QuizPage() {
                     {submitting ? (
                       <>
                         <Loader2 className="h-5 w-5 animate-spin" />
-                        جاري التسليم...
+                        {submitButtonText}
                       </>
                     ) : (
-                      "تسليم الامتحان"
+                      submitButtonText
                     )}
                   </button>
                 ) : (
@@ -447,12 +519,9 @@ export default function QuizPage() {
                   href={`/quiz/${quiz.id}/results`}
                   className="glass rounded-xl p-4 flex items-center gap-4 hover:bg-bg-raised/80 transition-colors group block"
                 >
-                  {/* Subject icon */}
                   <span className="text-2xl shrink-0">
                     {quiz.subjects?.icon || "📋"}
                   </span>
-
-                  {/* Info */}
                   <div className="flex-1 min-w-0">
                     <p className="text-text-primary font-medium truncate">
                       {quiz.subjects?.name_ar || "مادة غير معروفة"}
@@ -461,8 +530,6 @@ export default function QuizPage() {
                       {quiz.question_count} أسئلة · {formatDate(quiz.created_at)}
                     </p>
                   </div>
-
-                  {/* Score */}
                   <div className="text-left shrink-0 flex items-center gap-2">
                     <span className={`text-lg font-bold ${scoreColor(quiz.score)}`}>
                       {quiz.score}%

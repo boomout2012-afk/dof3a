@@ -38,7 +38,7 @@ export async function GET(
   // Fetch questions
   const { data: questions, error: questionsError } = await supabase
     .from("quiz_questions")
-    .select("id, question_text, options, correct_answer, user_answer, explanation, order_num")
+    .select("id, question_text, question_type, options, correct_answer, user_answer, explanation, max_score, grading_feedback, order_num")
     .eq("quiz_id", quizId)
     .order("order_num", { ascending: true });
 
