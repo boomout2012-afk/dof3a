@@ -6,6 +6,7 @@ import MathMarkdown from "@/components/MathMarkdown";
 import QuestionRenderer from "@/components/quiz/QuestionRenderer";
 import QuestionResult from "@/components/quiz/QuestionResult";
 import type { QuestionType } from "@/lib/quiz-types";
+import { SUBJECT_CURRICULUM_MAP } from "@/lib/rag/prompts";
 import {
   ClipboardList,
   Loader2,
@@ -67,6 +68,8 @@ export default function QuizPage() {
 
   /* quiz state */
   const [selectedSubject, setSelectedSubject] = useState("");
+  const [selectedTopic, setSelectedTopic] = useState<string>("");
+  const [selectedCount, setSelectedCount] = useState<number>(5);
   const [quizId, setQuizId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<GeneratedQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
@@ -104,7 +107,11 @@ export default function QuizPage() {
       const res = await fetch("/api/quiz/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subjectId: selectedSubject, count: 5 }),
+        body: JSON.stringify({
+          subjectId: selectedSubject,
+          chapter: selectedTopic || undefined,
+          count: selectedCount,
+        }),
       });
       if (!res.ok) throw new Error("generate failed");
       const data = await res.json();
@@ -221,6 +228,8 @@ export default function QuizPage() {
     setQuizId(null);
     setExpandedExplanation(null);
     setResultQuestions([]);
+    setSelectedTopic("");
+    setSelectedCount(5);
   }
 
   /* ---------- load history ---------- */
@@ -323,7 +332,7 @@ export default function QuizPage() {
       {/* ===== QUIZ TAB ===== */}
       {tab === "quiz" && (
         <>
-          {/* Subject Selection */}
+          {/* Subject Selection + Topic + Length */}
           {questions.length === 0 && !loading && (
             <div className="glass rounded-2xl p-8 opacity-0 animate-fade-up">
               <h2 className="text-lg font-display font-bold text-text-primary mb-6">
@@ -333,7 +342,11 @@ export default function QuizPage() {
                 {subjects.map((s) => (
                   <button
                     key={s.id}
-                    onClick={() => setSelectedSubject(s.id)}
+                    onClick={() => {
+                      setSelectedSubject(s.id);
+                      setSelectedTopic("");
+                      setSelectedCount(5);
+                    }}
                     className={`p-4 rounded-xl border-2 transition-all text-center ${
                       selectedSubject === s.id
                         ? "border-sand-500 bg-sand-500/5"
@@ -347,6 +360,74 @@ export default function QuizPage() {
                   </button>
                 ))}
               </div>
+
+              {/* Topic Picker — shown when subject is selected */}
+              {selectedSubject && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-display font-bold text-text-secondary mb-3">
+                    اختار الموضوع
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setSelectedTopic("")}
+                      className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
+                        selectedTopic === ""
+                          ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                          : "border-border bg-bg-card text-text-secondary hover:border-border-light"
+                      }`}
+                    >
+                      كل المواضيع
+                    </button>
+                    {(SUBJECT_CURRICULUM_MAP[selectedSubject]?.keyTopics || []).map(
+                      (topic) => (
+                        <button
+                          key={topic}
+                          onClick={() => setSelectedTopic(topic)}
+                          className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
+                            selectedTopic === topic
+                              ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                              : "border-border bg-bg-card text-text-secondary hover:border-border-light"
+                          }`}
+                        >
+                          {topic}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Length Presets — shown when subject is selected */}
+              {selectedSubject && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-display font-bold text-text-secondary mb-3">
+                    عدد الأسئلة
+                  </h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => setSelectedCount(5)}
+                      className={`py-3 rounded-xl text-sm font-display font-bold transition-all border-2 ${
+                        selectedCount === 5
+                          ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                          : "border-border bg-bg-card text-text-secondary hover:border-border-light"
+                      }`}
+                    >
+                      قصير (5 أسئلة)
+                    </button>
+                    <button
+                      onClick={() => setSelectedCount(15)}
+                      className={`py-3 rounded-xl text-sm font-display font-bold transition-all border-2 ${
+                        selectedCount === 15
+                          ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                          : "border-border bg-bg-card text-text-secondary hover:border-border-light"
+                      }`}
+                    >
+                      طويل (15 سؤالاً)
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <button
                 onClick={generateQuiz}
                 disabled={!selectedSubject}
