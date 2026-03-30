@@ -267,6 +267,47 @@ describe("subject-aware prompts", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Topic-focused quiz prompt tests (M004/S02/T01)
+// ---------------------------------------------------------------------------
+
+describe("buildQuizPrompt topic focus", () => {
+  it("includes topic focus instruction when topic is provided", () => {
+    const result = buildQuizPrompt(
+      ["context"],
+      5,
+      "physics",
+      ["calculation"],
+      "المجالات المغنطيسية"
+    );
+    expect(result).toContain(
+      "ركّز جميع الأسئلة على موضوع: المجالات المغنطيسية"
+    );
+    expect(result).toContain("تركيز الأسئلة");
+  });
+
+  it("omits topic focus instruction when topic is undefined", () => {
+    const result = buildQuizPrompt(["context"], 5, "physics", ["calculation"]);
+    expect(result).not.toContain("تركيز الأسئلة");
+  });
+
+  it("omits topic focus instruction when topic is empty string", () => {
+    const result = buildQuizPrompt(["context"], 5, "physics", ["calculation"], "");
+    expect(result).not.toContain("تركيز الأسئلة");
+  });
+
+  it("omits topic focus instruction when topic is whitespace only", () => {
+    const result = buildQuizPrompt(
+      ["context"],
+      5,
+      "physics",
+      ["calculation"],
+      "   "
+    );
+    expect(result).not.toContain("تركيز الأسئلة");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Format-aware quiz prompt tests (S05/T02)
 // ---------------------------------------------------------------------------
 

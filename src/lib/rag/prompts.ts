@@ -641,18 +641,32 @@ export function buildQuizPrompt(
   contextChunks: string[],
   count: number,
   subjectSlug?: string,
-  formats?: QuestionType[]
+  formats?: QuestionType[],
+  topic?: string
 ): string {
   const context = contextChunks.join("\n\n---\n\n");
   const addendum = getSubjectAddendum(subjectSlug, "quiz");
   const effectiveFormats = formats ?? ["mcq"];
   const formatInstructions = getQuizFormatInstructions(effectiveFormats);
 
-  return QUIZ_GENERATION_PROMPT
+  let prompt = QUIZ_GENERATION_PROMPT
     .replace("{subject_section}", addendum)
     .replace("{context}", context)
     .replace("{count}", count.toString())
     .replace("{format_instructions}", formatInstructions);
+
+  if (topic && topic.trim()) {
+    const topicInstruction = `\n## تركيز الأسئلة:\nركّز جميع الأسئلة على موضوع: ${topic}. اجعل الأسئلة متعلقة بهذا الموضوع تحديداً.\n`;
+    // Insert topic instruction before the format instructions block
+    const formatIdx = prompt.indexOf(formatInstructions);
+    if (formatIdx !== -1) {
+      prompt = prompt.slice(0, formatIdx) + topicInstruction + prompt.slice(formatIdx);
+    } else {
+      prompt += topicInstruction;
+    }
+  }
+
+  return prompt;
 }
 
 /**
