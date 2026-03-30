@@ -29,14 +29,14 @@ export interface SubjectFormatConfig {
  * | Subject            | Primary      | Secondary    | Rationale                                                       |
  * |--------------------|-------------|--------------|------------------------------------------------------------------|
  * | physics            | calculation | short_answer | مسائل حسابية + أسئلة نظرية قصيرة                                |
- * | chemistry          | calculation | mcq          | حسابية + نظرية (MCQ for theory portion)                         |
+ * | chemistry          | calculation | short_answer | حسابية + نظرية (تعريف، تعليل، مقارنة)                          |
  * | math               | calculation | —            | حل مسائل فقط — لا توجد أسئلة نظرية                              |
- * | biology            | mcq         | short_answer | أسئلة نظرية + تعريفات ومقارنات                                  |
+ * | biology            | short_answer| mcq          | تعريفات ومقارنات وشرح + MCQ في السؤال الرابع فقط (15/100)      |
  * | arabic             | short_answer| essay        | نحو وصرف (إعراب) + تعبير مقالي                                  |
  * | english            | short_answer| essay        | Grammar exercises + essay writing                                |
  * | islamic            | short_answer| essay        | حفظ وشرح + فقه نظري                                             |
  * | geography          | short_answer| essay        | عللي/فسّري + أسئلة نظرية                                        |
- * | history            | essay       | short_answer | أسئلة مقالية + أسئلة قصيرة                                      |
+ * | history            | short_answer| essay        | موضوعي (أكمل/صوّب) + مقالي 40/100                              |
  * | computer_science   | short_answer| calculation  | نظري (تعريفات، خوارزميات) + تطبيقي (عد ثنائي، دوائر منطقية)    |
  * | engineering        | calculation | short_answer | ميكانيكا/كهرباء حسابية + أسئلة نظرية                            |
  * | family_science     | short_answer| essay        | تغذية وصحة نظرية + مقارنات ومقالات قصيرة                        |
@@ -53,17 +53,17 @@ export const SUBJECT_FORMAT_MAP: Record<string, SubjectFormatConfig> = {
   islamic: { primary: "short_answer", secondary: "essay", mixRatio: [3, 2] },
   // Sciences — mandatory
   physics: { primary: "calculation", secondary: "short_answer", mixRatio: [3, 2] },
-  chemistry: { primary: "calculation", secondary: "mcq", mixRatio: [3, 2] },
+  chemistry: { primary: "calculation", secondary: "short_answer", mixRatio: [3, 2] },
   math: { primary: "calculation" },
   // Sciences — electives
-  biology: { primary: "mcq", secondary: "short_answer", mixRatio: [3, 2] },
+  biology: { primary: "short_answer", secondary: "mcq", mixRatio: [3, 2] },
   computer_science: { primary: "short_answer", secondary: "calculation", mixRatio: [3, 2] },
   engineering: { primary: "calculation", secondary: "short_answer", mixRatio: [3, 2] },
   family_science: { primary: "short_answer", secondary: "essay", mixRatio: [3, 2] },
   // Arts — mandatory
   math_basic: { primary: "calculation" },
   geography: { primary: "short_answer", secondary: "essay", mixRatio: [3, 2] },
-  history: { primary: "essay", secondary: "short_answer", mixRatio: [3, 2] },
+  history: { primary: "short_answer", secondary: "essay", mixRatio: [3, 2] },
   // Arts — electives
   islamic_studies: { primary: "short_answer", secondary: "essay", mixRatio: [3, 2] },
   english_literature: { primary: "mcq", secondary: "short_answer", mixRatio: [3, 2] },

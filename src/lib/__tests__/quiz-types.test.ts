@@ -71,8 +71,8 @@ describe("getFormatsForSubject", () => {
     expect(getFormatsForSubject("math")).toEqual(["calculation"]);
   });
 
-  it("biology → [mcq, short_answer]", () => {
-    expect(getFormatsForSubject("biology")).toEqual(["mcq", "short_answer"]);
+  it("biology → [short_answer, mcq]", () => {
+    expect(getFormatsForSubject("biology")).toEqual(["short_answer", "mcq"]);
   });
 
   it("unknown subject → [mcq] (safe default)", () => {
@@ -81,8 +81,8 @@ describe("getFormatsForSubject", () => {
     expect(getFormatsForSubject("nonexistent")).toEqual(["mcq"]);
   });
 
-  it("chemistry → [calculation, mcq]", () => {
-    expect(getFormatsForSubject("chemistry")).toEqual(["calculation", "mcq"]);
+  it("chemistry → [calculation, short_answer]", () => {
+    expect(getFormatsForSubject("chemistry")).toEqual(["calculation", "short_answer"]);
   });
 
   it("english → [short_answer, essay]", () => {
@@ -100,8 +100,8 @@ describe("getFormatsForSubject", () => {
     ]);
   });
 
-  it("history → [essay, short_answer]", () => {
-    expect(getFormatsForSubject("history")).toEqual(["essay", "short_answer"]);
+  it("history → [short_answer, essay]", () => {
+    expect(getFormatsForSubject("history")).toEqual(["short_answer", "essay"]);
   });
 
   it("computer_science → [short_answer, calculation]", () => {
