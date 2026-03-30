@@ -7,24 +7,36 @@ import {
 
 describe("SUBJECT_FORMAT_MAP", () => {
   const expectedSubjects = [
-    "physics",
-    "chemistry",
-    "math",
-    "biology",
+    // Common
     "arabic",
     "english",
     "islamic",
+    // Sciences — mandatory
+    "math",
+    "physics",
+    "chemistry",
+    // Sciences — electives
+    "biology",
+    "computer_science",
+    "engineering",
+    "family_science",
+    // Arts — mandatory
+    "math_basic",
     "geography",
     "history",
-    "accounting",
-    "business",
+    // Arts — electives
+    "islamic_studies",
+    "english_literature",
+    "french",
+    // Shared elective
+    "arts_design",
   ];
 
-  it("has entries for all 11 subjects", () => {
+  it("has entries for all 17 subjects", () => {
     for (const slug of expectedSubjects) {
       expect(SUBJECT_FORMAT_MAP[slug]).toBeDefined();
     }
-    expect(Object.keys(SUBJECT_FORMAT_MAP)).toHaveLength(11);
+    expect(Object.keys(SUBJECT_FORMAT_MAP)).toHaveLength(17);
   });
 
   it("every entry has a valid primary QuestionType", () => {
@@ -92,11 +104,53 @@ describe("getFormatsForSubject", () => {
     expect(getFormatsForSubject("history")).toEqual(["essay", "short_answer"]);
   });
 
-  it("accounting → [calculation]", () => {
-    expect(getFormatsForSubject("accounting")).toEqual(["calculation"]);
+  it("computer_science → [short_answer, calculation]", () => {
+    expect(getFormatsForSubject("computer_science")).toEqual([
+      "short_answer",
+      "calculation",
+    ]);
   });
 
-  it("business → [essay, short_answer]", () => {
-    expect(getFormatsForSubject("business")).toEqual(["essay", "short_answer"]);
+  it("engineering → [calculation, short_answer]", () => {
+    expect(getFormatsForSubject("engineering")).toEqual([
+      "calculation",
+      "short_answer",
+    ]);
+  });
+
+  it("family_science → [short_answer, essay]", () => {
+    expect(getFormatsForSubject("family_science")).toEqual([
+      "short_answer",
+      "essay",
+    ]);
+  });
+
+  it("math_basic → [calculation]", () => {
+    expect(getFormatsForSubject("math_basic")).toEqual(["calculation"]);
+  });
+
+  it("islamic_studies → [short_answer, essay]", () => {
+    expect(getFormatsForSubject("islamic_studies")).toEqual([
+      "short_answer",
+      "essay",
+    ]);
+  });
+
+  it("french → [short_answer, essay]", () => {
+    expect(getFormatsForSubject("french")).toEqual(["short_answer", "essay"]);
+  });
+
+  it("english_literature → [mcq, short_answer]", () => {
+    expect(getFormatsForSubject("english_literature")).toEqual([
+      "mcq",
+      "short_answer",
+    ]);
+  });
+
+  it("arts_design → [essay, short_answer]", () => {
+    expect(getFormatsForSubject("arts_design")).toEqual([
+      "essay",
+      "short_answer",
+    ]);
   });
 });

@@ -6,17 +6,29 @@ import { resolveSubjectId, getAllSubjects, clearSubjectCache } from "../subjects
 // ---------------------------------------------------------------------------
 
 const FAKE_SUBJECTS = [
+  // Common
   { id: "uuid-arabic", name_ar: "اللغة العربية", name_en: "Arabic Language", path: "common", icon: "📖" },
   { id: "uuid-english", name_ar: "اللغة الإنجليزية", name_en: "English Language", path: "common", icon: "🔤" },
   { id: "uuid-islamic", name_ar: "التربية الإسلامية", name_en: "Islamic Studies", path: "common", icon: "🕌" },
-  { id: "uuid-math", name_ar: "الرياضيات", name_en: "Mathematics", path: "sciences", icon: "📐" },
+  // Sciences — mandatory
+  { id: "uuid-math", name_ar: "الرياضيات المتخصصة", name_en: "Mathematics", path: "sciences", icon: "📐" },
   { id: "uuid-physics", name_ar: "الفيزياء", name_en: "Physics", path: "sciences", icon: "⚡" },
   { id: "uuid-chemistry", name_ar: "الكيمياء", name_en: "Chemistry", path: "sciences", icon: "🧪" },
+  // Sciences — electives
   { id: "uuid-biology", name_ar: "الأحياء", name_en: "Biology", path: "sciences", icon: "🧬" },
+  { id: "uuid-computer_science", name_ar: "علوم الحاسوب", name_en: "Computer Science", path: "sciences", icon: "💻" },
+  { id: "uuid-engineering", name_ar: "العلوم الهندسية", name_en: "Engineering", path: "sciences", icon: "🔧" },
+  { id: "uuid-family_science", name_ar: "العلوم الأسرية", name_en: "Family Science", path: "sciences", icon: "🏠" },
+  // Arts — mandatory
+  { id: "uuid-math_basic", name_ar: "الرياضيات الأساسية", name_en: "Basic Mathematics", path: "arts", icon: "📐" },
   { id: "uuid-geography", name_ar: "الجغرافيا", name_en: "Geography", path: "arts", icon: "🌍" },
   { id: "uuid-history", name_ar: "التاريخ", name_en: "History", path: "arts", icon: "📜" },
-  { id: "uuid-accounting", name_ar: "المحاسبة", name_en: "Accounting", path: "arts", icon: "📊" },
-  { id: "uuid-business", name_ar: "إدارة الأعمال", name_en: "Business Administration", path: "arts", icon: "💼" },
+  // Arts — electives
+  { id: "uuid-islamic_studies", name_ar: "الدراسات الإسلامية", name_en: "Islamic Studies Advanced", path: "arts", icon: "📗" },
+  { id: "uuid-english_literature", name_ar: "الأدب الإنجليزي", name_en: "English Literature", path: "arts", icon: "📚" },
+  { id: "uuid-french", name_ar: "اللغة الفرنسية", name_en: "French", path: "arts", icon: "🇫🇷" },
+  // Shared elective
+  { id: "uuid-arts_design", name_ar: "الفنون والتصميم", name_en: "Arts & Design", path: "common", icon: "🎨" },
 ];
 
 const mockSelect = vi.fn().mockReturnValue({
@@ -67,7 +79,7 @@ describe("subjects resolver", () => {
       expect(id).toBe("uuid-arabic");
     });
 
-    it("resolves all 11 subject slugs", async () => {
+    it("resolves all 17 subject slugs", async () => {
       const slugToExpected: Record<string, string> = {
         arabic: "uuid-arabic",
         english: "uuid-english",
@@ -76,10 +88,16 @@ describe("subjects resolver", () => {
         physics: "uuid-physics",
         chemistry: "uuid-chemistry",
         biology: "uuid-biology",
+        computer_science: "uuid-computer_science",
+        engineering: "uuid-engineering",
+        family_science: "uuid-family_science",
+        math_basic: "uuid-math_basic",
         geography: "uuid-geography",
         history: "uuid-history",
-        accounting: "uuid-accounting",
-        business: "uuid-business",
+        islamic_studies: "uuid-islamic_studies",
+        english_literature: "uuid-english_literature",
+        french: "uuid-french",
+        arts_design: "uuid-arts_design",
       };
 
       for (const [slug, expectedId] of Object.entries(slugToExpected)) {
@@ -111,7 +129,7 @@ describe("subjects resolver", () => {
   describe("getAllSubjects", () => {
     it("returns all subjects from DB", async () => {
       const subjects = await getAllSubjects();
-      expect(subjects).toHaveLength(11);
+      expect(subjects).toHaveLength(17);
       expect(subjects[0]).toEqual({
         id: "uuid-arabic",
         nameAr: "اللغة العربية",
