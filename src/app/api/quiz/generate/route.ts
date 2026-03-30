@@ -5,6 +5,15 @@ import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { resolveSubjectId } from "@/lib/subjects";
+import { getFormatsForSubject, type QuestionType } from "@/lib/quiz-types";
+
+/** Default max_score by question type for non-MCQ questions. */
+const DEFAULT_MAX_SCORE: Record<QuestionType, number> = {
+  mcq: 1,
+  short_answer: 2,
+  essay: 5,
+  calculation: 3,
+};
 
 export async function POST(req: NextRequest) {
   const { subjectId, chapter, count = 5 } = await req.json();
@@ -23,6 +32,10 @@ export async function POST(req: NextRequest) {
   } = await supabase.auth.getUser();
 
   try {
+    // Determine question formats for this subject
+    // subjectId is the app slug (e.g. "physics", "arabic")
+    const formats = getFormatsForSubject(subjectId);
+
     // Try to retrieve relevant content
     let contextTexts: string[] = [];
     try {
@@ -42,7 +55,7 @@ export async function POST(req: NextRequest) {
       ];
     }
 
-    const prompt = buildQuizPrompt(contextTexts, count, subjectId);
+    const prompt = buildQuizPrompt(contextTexts, count, subjectId, formats);
     const response = await getProvider().generateText(prompt);
 
     // Parse JSON array from response — handle markdown fences
@@ -59,13 +72,31 @@ export async function POST(req: NextRequest) {
     const raw = JSON.parse(jsonMatch[0]) as Array<Record<string, unknown>>;
 
     // Normalize field names — Gemini may use either camelCase or snake_case
-    const questions = raw.map((q) => ({
-      question: (q.question || q.question_text || "") as string,
-      options: (q.options || {}) as Record<string, string>,
-      correctAnswer: (q.correctAnswer || q.correct_answer || "A") as string,
-      explanation: (q.explanation || null) as string | null,
-      id: undefined as string | undefined,
-    }));
+    // Each question now includes a `type` field; fallback to "mcq" if missing
+    const questions = raw.map((q) => {
+      const qType = ((q.type || "mcq") as string) as QuestionType;
+      const isMCQ = qType === "mcq";
+
+      return {
+        type: qType,
+        question: (q.question || q.question_text || "") as string,
+        options: isMCQ
+          ? ((q.options || {}) as Record<string, string>)
+          : null,
+        correctAnswer: isMCQ
+          ? ((q.correctAnswer || q.correct_answer || "A") as string)
+          : ((q.modelAnswer || q.model_answer || q.correctAnswer || q.correct_answer || "") as string),
+        explanation: (q.explanation || null) as string | null,
+        // Non-MCQ enrichments (passed through in API response for frontend)
+        ...(qType === "calculation" && q.steps
+          ? { steps: q.steps as string[] }
+          : {}),
+        ...(qType === "essay" && q.rubric
+          ? { rubric: q.rubric as string[] }
+          : {}),
+        id: undefined as string | undefined,
+      };
+    });
 
     // Persist to DB if authenticated
     let quizId: string | undefined;
@@ -90,13 +121,15 @@ export async function POST(req: NextRequest) {
         } else if (quiz) {
           quizId = quiz.id;
 
-          // Insert questions and return their IDs
+          // Insert questions with format-specific columns
           const questionRows = questions.map((q, idx) => ({
             quiz_id: quizId!,
             question_text: q.question,
-            options: q.options,
+            question_type: q.type,
+            options: q.options, // null for non-MCQ
             correct_answer: q.correctAnswer,
             explanation: q.explanation || null,
+            max_score: DEFAULT_MAX_SCORE[q.type],
             order_num: idx + 1,
           }));
 

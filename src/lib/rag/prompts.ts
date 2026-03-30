@@ -1,3 +1,5 @@
+import type { QuestionType } from "@/lib/quiz-types";
+
 // ---------------------------------------------------------------------------
 // Subject Curriculum Metadata
 // ---------------------------------------------------------------------------
@@ -260,17 +262,11 @@ export const QUIZ_GENERATION_PROMPT = `أنت أستاذ سوداني متمرس
 {context}
 
 ## المطلوب:
-أنشئ {count} أسئلة بصيغة JSON كالتالي:
-[
-  {
-    "question": "نص السؤال",
-    "options": { "A": "الخيار الأول", "B": "الخيار الثاني", "C": "الخيار الثالث", "D": "الخيار الرابع" },
-    "correctAnswer": "A",
-    "explanation": "شرح الإجابة الصحيحة"
-  }
-]
+أنشئ {count} أسئلة بصيغة JSON. كل سؤال يجب أن يحتوي على حقل "type" يحدد نوع السؤال.
 
-أرجع JSON فقط بدون أي نص إضافي.`;
+{format_instructions}
+
+أرجع JSON array فقط بدون أي نص إضافي.`;
 
 export const STUDY_GUIDE_PROMPT = `أنت أستاذ سوداني متمرس يُعدّ ملخصات دراسية شاملة لطلاب الشهادة السودانية.
 
@@ -431,6 +427,78 @@ function getSubjectAddendum(slug: string | undefined, promptType: PromptType): s
 }
 
 // ---------------------------------------------------------------------------
+// Quiz Format Instructions
+// ---------------------------------------------------------------------------
+
+/** JSON schema instruction block for each question type. */
+const FORMAT_SCHEMA: Record<QuestionType, string> = {
+  mcq: `{
+    "type": "mcq",
+    "question": "نص السؤال",
+    "options": { "A": "الخيار الأول", "B": "الخيار الثاني", "C": "الخيار الثالث", "D": "الخيار الرابع" },
+    "correctAnswer": "A",
+    "explanation": "شرح الإجابة الصحيحة"
+  }`,
+  short_answer: `{
+    "type": "short_answer",
+    "question": "نص السؤال",
+    "modelAnswer": "الإجابة النموذجية المختصرة",
+    "explanation": "شرح الإجابة"
+  }`,
+  essay: `{
+    "type": "essay",
+    "question": "نص السؤال",
+    "modelAnswer": "الإجابة النموذجية الكاملة",
+    "rubric": ["معيار 1", "معيار 2"],
+    "explanation": "شرح الإجابة"
+  }`,
+  calculation: `{
+    "type": "calculation",
+    "question": "نص السؤال",
+    "modelAnswer": "الإجابة النهائية مع الوحدات",
+    "steps": ["الخطوة 1: كتابة القانون", "الخطوة 2: التعويض", "الخطوة 3: الحل"],
+    "explanation": "شرح الإجابة"
+  }`,
+};
+
+/** Arabic display labels for each question type. */
+const FORMAT_LABEL: Record<QuestionType, string> = {
+  mcq: "اختيار من متعدد",
+  short_answer: "إجابة قصيرة",
+  essay: "مقالي",
+  calculation: "حسابي (مسائل)",
+};
+
+/**
+ * Returns the JSON schema instructions for the requested question formats.
+ * When multiple formats are provided, instructions for each are included.
+ * Used to fill the `{format_instructions}` placeholder in QUIZ_GENERATION_PROMPT.
+ */
+export function getQuizFormatInstructions(formats: QuestionType[]): string {
+  if (formats.length === 0) return getQuizFormatInstructions(["mcq"]);
+
+  if (formats.length === 1) {
+    const fmt = formats[0];
+    return `أنشئ كل الأسئلة بنوع "${fmt}" (${FORMAT_LABEL[fmt]}).
+
+الشكل المطلوب لكل سؤال:
+${FORMAT_SCHEMA[fmt]}`;
+  }
+
+  // Multiple formats
+  const sections = formats.map((fmt) =>
+    `### نوع "${fmt}" (${FORMAT_LABEL[fmt]}):
+${FORMAT_SCHEMA[fmt]}`
+  );
+
+  return `نوّع بين الأنواع التالية حسب طبيعة المادة:
+
+${sections.join("\n\n")}
+
+مهم: كل سؤال يجب أن يحتوي على حقل "type" يحدد نوعه.`;
+}
+
+// ---------------------------------------------------------------------------
 // Prompt Builders
 // ---------------------------------------------------------------------------
 
@@ -462,19 +530,25 @@ export function buildChatPrompt(
 
 /**
  * Build the quiz generation prompt with context, question count, and optional subject.
+ * When `formats` are provided, injects format-specific JSON schema instructions.
+ * When omitted, defaults to MCQ format for backward compatibility.
  */
 export function buildQuizPrompt(
   contextChunks: string[],
   count: number,
-  subjectSlug?: string
+  subjectSlug?: string,
+  formats?: QuestionType[]
 ): string {
   const context = contextChunks.join("\n\n---\n\n");
   const addendum = getSubjectAddendum(subjectSlug, "quiz");
+  const effectiveFormats = formats ?? ["mcq"];
+  const formatInstructions = getQuizFormatInstructions(effectiveFormats);
 
   return QUIZ_GENERATION_PROMPT
     .replace("{subject_section}", addendum)
     .replace("{context}", context)
-    .replace("{count}", count.toString());
+    .replace("{count}", count.toString())
+    .replace("{format_instructions}", formatInstructions);
 }
 
 /**

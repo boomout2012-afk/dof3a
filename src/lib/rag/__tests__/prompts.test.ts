@@ -4,6 +4,7 @@ import {
   buildQuizPrompt,
   buildStudyGuidePrompt,
   buildGradingPrompt,
+  getQuizFormatInstructions,
   ChunkWithMeta,
   CHAT_SYSTEM_PROMPT,
   SUBJECT_CURRICULUM_MAP,
@@ -262,5 +263,117 @@ describe("subject-aware prompts", () => {
       const addendumSection = result.split("تعليمات خاصة بالمادة")[1];
       expect(addendumSection).not.toContain("LaTeX");
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Format-aware quiz prompt tests (S05/T02)
+// ---------------------------------------------------------------------------
+
+describe("getQuizFormatInstructions", () => {
+  it("returns MCQ schema for ['mcq']", () => {
+    const result = getQuizFormatInstructions(["mcq"]);
+    expect(result).toContain('"type": "mcq"');
+    expect(result).toContain('"options"');
+    expect(result).toContain('"correctAnswer"');
+    expect(result).not.toContain('"modelAnswer"');
+  });
+
+  it("returns calculation schema for ['calculation']", () => {
+    const result = getQuizFormatInstructions(["calculation"]);
+    expect(result).toContain('"type": "calculation"');
+    expect(result).toContain('"steps"');
+    expect(result).toContain('"modelAnswer"');
+    expect(result).not.toContain('"options"');
+  });
+
+  it("returns short_answer schema for ['short_answer']", () => {
+    const result = getQuizFormatInstructions(["short_answer"]);
+    expect(result).toContain('"type": "short_answer"');
+    expect(result).toContain('"modelAnswer"');
+    expect(result).not.toContain('"steps"');
+    expect(result).not.toContain('"rubric"');
+  });
+
+  it("returns essay schema for ['essay']", () => {
+    const result = getQuizFormatInstructions(["essay"]);
+    expect(result).toContain('"type": "essay"');
+    expect(result).toContain('"rubric"');
+    expect(result).toContain('"modelAnswer"');
+  });
+
+  it("includes both schemas when given ['short_answer', 'essay']", () => {
+    const result = getQuizFormatInstructions(["short_answer", "essay"]);
+    expect(result).toContain('"type": "short_answer"');
+    expect(result).toContain('"type": "essay"');
+    expect(result).toContain('"rubric"');
+    expect(result).toContain("نوّع بين الأنواع التالية");
+  });
+
+  it("includes both schemas when given ['calculation', 'short_answer']", () => {
+    const result = getQuizFormatInstructions(["calculation", "short_answer"]);
+    expect(result).toContain('"type": "calculation"');
+    expect(result).toContain('"type": "short_answer"');
+    expect(result).toContain('"steps"');
+  });
+
+  it("falls back to MCQ for empty array", () => {
+    const result = getQuizFormatInstructions([]);
+    expect(result).toContain('"type": "mcq"');
+    expect(result).toContain('"options"');
+  });
+});
+
+describe("buildQuizPrompt format-aware", () => {
+  const sampleTexts = ["محتوى تجريبي للاختبار"];
+
+  it("includes calculation JSON schema when formats=['calculation']", () => {
+    const result = buildQuizPrompt(sampleTexts, 5, "physics", ["calculation"]);
+    expect(result).toContain('"type": "calculation"');
+    expect(result).toContain('"steps"');
+    expect(result).not.toContain('"options"');
+  });
+
+  it("includes both schemas when formats=['short_answer', 'essay']", () => {
+    const result = buildQuizPrompt(sampleTexts, 3, "arabic", ["short_answer", "essay"]);
+    expect(result).toContain('"type": "short_answer"');
+    expect(result).toContain('"type": "essay"');
+    expect(result).toContain('"rubric"');
+  });
+
+  it("defaults to MCQ-only instructions when formats is omitted (backward compat)", () => {
+    const result = buildQuizPrompt(sampleTexts, 5);
+    expect(result).toContain('"type": "mcq"');
+    expect(result).toContain('"options"');
+    expect(result).toContain('"correctAnswer"');
+    // Should NOT include non-MCQ schemas
+    expect(result).not.toContain('"modelAnswer"');
+    expect(result).not.toContain('"steps"');
+    expect(result).not.toContain('"rubric"');
+  });
+
+  it("subject with single format (math) produces only calculation instructions", () => {
+    const result = buildQuizPrompt(sampleTexts, 5, "math", ["calculation"]);
+    expect(result).toContain('"type": "calculation"');
+    // Single-format prompt should NOT contain multi-format diversification instructions
+    expect(result).not.toContain("نوّع بين الأنواع التالية");
+  });
+
+  it("includes the count in the prompt", () => {
+    const result = buildQuizPrompt(sampleTexts, 7, "physics", ["calculation"]);
+    expect(result).toContain("7");
+  });
+
+  it("includes subject addendum when subjectSlug is provided", () => {
+    const result = buildQuizPrompt(sampleTexts, 5, "physics", ["calculation"]);
+    expect(result).toContain("توجيهات خاصة بنمط أسئلة هذه المادة");
+  });
+
+  it("injects format instructions into the {format_instructions} placeholder", () => {
+    const result = buildQuizPrompt(sampleTexts, 5, undefined, ["essay"]);
+    // Should NOT contain the raw placeholder
+    expect(result).not.toContain("{format_instructions}");
+    // Should contain the essay schema
+    expect(result).toContain('"type": "essay"');
   });
 });
