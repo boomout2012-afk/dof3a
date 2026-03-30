@@ -185,7 +185,7 @@ function extractPdfUrls(html: string): string[] {
     }
   });
 
-  return [...urls];
+  return Array.from(urls);
 }
 
 /** Strip HTML to plain text using cheerio. */
@@ -231,7 +231,7 @@ function mapSubjectSlugs(labels: string[]): string[] {
     const slug = LABEL_TO_SUBJECT[label];
     if (slug) slugs.add(slug);
   }
-  return [...slugs];
+  return Array.from(slugs);
 }
 
 /** Check if a post should be skipped based on its labels. */
