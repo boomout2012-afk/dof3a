@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   GraduationCap,
   MessageCircle,
@@ -9,18 +9,22 @@ import {
   BookOpen,
   LayoutDashboard,
   BarChart3,
+  FileText,
+  LogOut,
   Loader2,
 } from "lucide-react";
 import {
   UserProfileProvider,
   useProfile,
 } from "@/contexts/UserProfileContext";
+import { createClient } from "@/lib/supabase/client";
 
 const navItems = [
   { href: "/dashboard", label: "الرئيسية", icon: LayoutDashboard },
   { href: "/chat", label: "اسأل", icon: MessageCircle },
   { href: "/quiz", label: "امتحان", icon: ClipboardList },
   { href: "/guides", label: "ملخصات", icon: BookOpen },
+  { href: "/exams", label: "أوراق سابقة", icon: FileText },
   { href: "/progress", label: "تقدمي", icon: BarChart3 },
 ];
 
@@ -42,7 +46,17 @@ function AuthenticatedLayoutInner({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { loading } = useProfile();
+
+  async function handleLogout() {
+    const supabase = createClient();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error("[layout] signOut failed:", error.message);
+    }
+    router.push("/auth/login");
+  }
 
   return (
     <div className="h-screen flex flex-col bg-bg overflow-hidden">
@@ -57,6 +71,13 @@ function AuthenticatedLayoutInner({
               دفعة
             </span>
           </Link>
+          <button
+            onClick={handleLogout}
+            className="md:hidden p-2 rounded-lg text-text-muted hover:text-red-400 hover:bg-bg-hover transition-colors"
+            aria-label="تسجيل الخروج"
+          >
+            <LogOut className="h-5 w-5" />
+          </button>
         </div>
       </header>
 
@@ -91,6 +112,15 @@ function AuthenticatedLayoutInner({
                 );
               })}
             </nav>
+            <div className="mt-auto pt-4 border-t border-border">
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-3 px-4 py-3 rounded-xl w-full text-text-secondary hover:bg-bg-hover hover:text-red-400 transition-all"
+              >
+                <LogOut className="h-5 w-5" />
+                <span>تسجيل الخروج</span>
+              </button>
+            </div>
           </aside>
 
           {/* Main content — fills remaining space, scrolls internally */}

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   getSubjectsForPath,
@@ -36,7 +36,6 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
-  const pathname = usePathname();
   const supabase = createClient();
 
   useEffect(() => {
@@ -103,9 +102,10 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-    // pathname included so profile refreshes after onboarding completes and navigates back
+    // Fetch once on mount — onboarding redirect causes full layout remount (K007)
+    // so the dep array is empty by design
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  }, []);
 
   return (
     <UserProfileContext.Provider value={{ profile, subjects, loading }}>

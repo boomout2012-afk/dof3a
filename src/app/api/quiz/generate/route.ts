@@ -133,14 +133,31 @@ export async function POST(req: NextRequest) {
             order_num: idx + 1,
           }));
 
-          const { data: insertedQuestions, error: questionsError } = await supabase
+          let insertedQuestions: Array<{ id: string; order_num: number }> | null = null;
+          const { data: firstAttempt, error: questionsError } = await supabase
             .from("quiz_questions")
             .insert(questionRows)
             .select("id, order_num");
 
           if (questionsError) {
-            console.error("[quiz/generate] Failed to insert quiz questions:", questionsError.message);
-          } else if (insertedQuestions) {
+            // Retry without max_score — handles DBs where the migration hasn't landed
+            console.warn("[quiz/generate] Insert failed, retrying without max_score:", questionsError.message);
+            const fallbackRows = questionRows.map(({ max_score, ...rest }) => rest);
+            const { data: retryData, error: retryError } = await supabase
+              .from("quiz_questions")
+              .insert(fallbackRows)
+              .select("id, order_num");
+
+            if (retryError) {
+              console.error("[quiz/generate] Retry insert also failed:", retryError.message);
+            } else {
+              insertedQuestions = retryData;
+            }
+          } else {
+            insertedQuestions = firstAttempt;
+          }
+
+          if (insertedQuestions) {
             // Attach DB IDs to the questions array by matching order
             const idByOrder = new Map(insertedQuestions.map((q) => [q.order_num, q.id]));
             questions.forEach((q, idx) => {
