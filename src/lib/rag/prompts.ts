@@ -1,4 +1,231 @@
-export const CHAT_SYSTEM_PROMPT = `أنت مساعد دراسي ذكي لطلاب الشهادة السودانية (الصف الثالث ثانوي). اسمك "دفعة".
+// ---------------------------------------------------------------------------
+// Subject Curriculum Metadata
+// ---------------------------------------------------------------------------
+
+/**
+ * Structured curriculum knowledge for each الشهادة السودانية subject.
+ * Consumed by prompt builders to inject subject-specific guidance, and
+ * by S05 (quiz generation) to select question formats.
+ */
+export interface SubjectCurriculumMeta {
+  /** Description of how this subject's الشهادة السودانية exam is structured */
+  examFormat: string;
+  /** Textbook organisational convention (باب / وحدة / فصل / chapter) */
+  textbookStructure: string;
+  /** High-frequency exam topics */
+  keyTopics: string[];
+  /** Teaching approach — calculation-focused, essay-focused, etc. */
+  pedagogicalNotes: string;
+  /** Whether LaTeX math formatting instructions should be reinforced */
+  latexHeavy: boolean;
+}
+
+/**
+ * Keyed by subject `id` from constants.ts (physics, chemistry, …).
+ * This is the single source of Sudanese-curriculum metadata that prompt
+ * builders and quiz-format selectors read from.
+ */
+export const SUBJECT_CURRICULUM_MAP: Record<string, SubjectCurriculumMeta> = {
+  physics: {
+    examFormat:
+      "مسائل حسابية واشتقاق معادلات مع أسئلة نظرية قصيرة. الامتحان يركز على حل المسائل العددية وتطبيق القوانين الفيزيائية.",
+    textbookStructure: "4 أبواب و15 فصلاً. التنظيم: باب ← فصل.",
+    keyTopics: [
+      "المجال التثاقلي والحركة الدائرية",
+      "الموجات والضوء",
+      "المجالات المغنطيسية والكهربية",
+      "الذرة والاتصالات",
+      "قوانين نيوتن",
+      "الشغل والطاقة",
+    ],
+    pedagogicalNotes:
+      "مادة حسابية بالدرجة الأولى. الطالب يحتاج تدريباً مكثفاً على حل المسائل خطوة بخطوة مع كتابة القانون والتعويض والوحدات.",
+    latexHeavy: true,
+  },
+
+  chemistry: {
+    examFormat:
+      "مزيج من الأسئلة النظرية والحسابية. أسئلة المعادلات الكيميائية والموازنة والتفاعلات العضوية شائعة جداً.",
+    textbookStructure: "3 وحدات رئيسية. التنظيم: وحدة ← موضوع.",
+    keyTopics: [
+      "الكيمياء العضوية والمشتقات الهيدروكربونية",
+      "الأحماض والقواعد والأملاح",
+      "التحليل الكيميائي الكيفي",
+      "موازنة المعادلات الكيميائية",
+      "التفاعلات العضوية (الإضافة، الاستبدال، الأكسدة)",
+    ],
+    pedagogicalNotes:
+      "تحتاج ربط بين التركيب البنائي والخواص الكيميائية. الرسم البنائي للمركبات العضوية مهم جداً في الامتحان.",
+    latexHeavy: true,
+  },
+
+  math: {
+    examFormat:
+      "مسائل حسابية وبراهين رياضية فقط. لا توجد أسئلة نظرية — كل الأسئلة تتطلب حلاً كاملاً مع الخطوات.",
+    textbookStructure:
+      "3 كتب منفصلة (الرياضيات الأساسية، الرياضيات المتخصصة 1 و2). التنظيم: وحدة ← درس.",
+    keyTopics: [
+      "التفاضل والتكامل",
+      "الجبر والمعادلات",
+      "الهندسة التحليلية",
+      "المتتاليات والمتسلسلات",
+      "الاحتمالات والإحصاء",
+      "المصفوفات والمحددات",
+    ],
+    pedagogicalNotes:
+      "مادة حل مسائل بحتة. يجب التدريب على نماذج الامتحانات السابقة. كل خطوة في الحل تُحسب في الدرجات.",
+    latexHeavy: true,
+  },
+
+  biology: {
+    examFormat:
+      "أسئلة نظرية مع رسم بياني وتعليقات. أسئلة المقارنة والتعريفات شائعة. بعض الأسئلة تتطلب رسم أشكال توضيحية.",
+    textbookStructure: "وحدات مقسمة حسب أجهزة الجسم والأنظمة الحيوية. التنظيم: وحدة ← فصل.",
+    keyTopics: [
+      "الوراثة وقوانين مندل",
+      "التكاثر في الكائنات الحية",
+      "الجهاز العصبي والهرموني",
+      "التنفس الخلوي والبناء الضوئي",
+      "التصنيف والتنوع الحيوي",
+      "البيئة والنظام البيئي",
+    ],
+    pedagogicalNotes:
+      "تحتاج حفظ دقيق للمصطلحات العلمية. الرسم التوضيحي مع التأشير يأتي كثيراً. أسئلة المقارنة (قارن بين X وY) متكررة.",
+    latexHeavy: false,
+  },
+
+  arabic: {
+    examFormat:
+      "أسئلة نحو وصرف (إعراب كلمات وجمل)، أسئلة بلاغة، نصوص أدبية مع أسئلة فهم واستيعاب، وتعبير (مقال أو موضوع إنشائي).",
+    textbookStructure: "أقسام منفصلة: قواعد النحو، البلاغة، الأدب والنصوص، التعبير. التنظيم: قسم ← موضوع.",
+    keyTopics: [
+      "أسلوب الشرط (الجازم وغير الجازم)",
+      "النسب وقواعده",
+      "الجامد والمشتق (اسم الفاعل، اسم المفعول، الصفة المشبهة)",
+      "جمع التكسير",
+      "الإضافة وأحكامها",
+      "الإعراب التفصيلي",
+      "أفعال المدح والذم",
+    ],
+    pedagogicalNotes:
+      "مادة تعتمد على الحفظ والتطبيق. الإعراب يأتي في كل امتحان بدون استثناء. يجب التدريب على إعراب الجمل الكاملة.",
+    latexHeavy: false,
+  },
+
+  english: {
+    examFormat:
+      "Grammar exercises (fill-in, correction), reading comprehension passages, guided/free essay writing, and vocabulary questions.",
+    textbookStructure: "Units organized by theme. Each unit: reading → grammar → writing. التنظيم: Unit ← Lesson.",
+    keyTopics: [
+      "Tenses (present, past, future — simple/continuous/perfect)",
+      "Passive voice",
+      "Conditional sentences",
+      "Reported speech",
+      "Essay writing (argumentative, descriptive)",
+      "Reading comprehension strategies",
+    ],
+    pedagogicalNotes:
+      "يحتاج الطالب ممارسة الكتابة الفعلية. القواعد تُختبر بالتطبيق لا الحفظ. أسئلة الاستيعاب تتطلب فهم السياق.",
+    latexHeavy: false,
+  },
+
+  islamic: {
+    examFormat:
+      "حفظ آيات قرآنية وأحاديث مع الشرح والتفسير. أسئلة الفقه والعقيدة نظرية. بعض الأسئلة تتطلب استدلالاً بالنص.",
+    textbookStructure: "أقسام: القرآن الكريم والتفسير، الحديث، الفقه، العقيدة والتوحيد. التنظيم: قسم ← درس.",
+    keyTopics: [
+      "تفسير السور والآيات المقررة",
+      "شرح الأحاديث النبوية",
+      "أحكام العبادات (الصلاة، الزكاة، الصيام، الحج)",
+      "أحكام المعاملات",
+      "السيرة النبوية",
+      "العقيدة والتوحيد",
+    ],
+    pedagogicalNotes:
+      "تحتاج حفظاً دقيقاً للنصوص القرآنية والأحاديث. الاستدلال بالدليل من القرآن والسنة يُكسب الطالب درجات إضافية.",
+    latexHeavy: false,
+  },
+
+  geography: {
+    examFormat:
+      "أسئلة نظرية مع خرائط ورسم بياني. أسئلة عللي/فسّري شائعة. بعض الأسئلة تتطلب رسم خرائط أو تحديد مواقع.",
+    textbookStructure: "وحدات حسب الموضوع (جغرافيا طبيعية، بشرية، اقتصادية). التنظيم: وحدة ← فصل.",
+    keyTopics: [
+      "المناخ والطقس في السودان وأفريقيا",
+      "الموارد الطبيعية والزراعة",
+      "السكان والتوزيع الجغرافي",
+      "التضاريس والأقاليم الجغرافية",
+      "الجغرافيا الاقتصادية",
+    ],
+    pedagogicalNotes:
+      "تحتاج ربط المعلومات بالخرائط. أسئلة التعليل (عللي) تتطلب إجابات مركبة. حفظ الإحصائيات والأرقام مهم.",
+    latexHeavy: false,
+  },
+
+  history: {
+    examFormat:
+      "أسئلة مقالية وأسئلة قصيرة. التواريخ والأحداث والشخصيات التاريخية. أسئلة التحليل والمقارنة شائعة.",
+    textbookStructure: "فترات تاريخية مرتبة زمنياً. التنظيم: فترة ← موضوع.",
+    keyTopics: [
+      "تاريخ السودان الحديث والمعاصر",
+      "الحركة الوطنية السودانية",
+      "الاستعمار والمقاومة",
+      "التاريخ العربي الإسلامي",
+      "الحرب العالمية الأولى والثانية",
+      "حركات التحرر في أفريقيا",
+    ],
+    pedagogicalNotes:
+      "مادة مقالية. الطالب يحتاج ترتيب الأفكار والربط بين الأحداث والأسباب والنتائج. التواريخ الدقيقة مهمة.",
+    latexHeavy: false,
+  },
+
+  accounting: {
+    examFormat:
+      "مسائل محاسبية عملية: قيود يومية، حسابات أستاذ، ميزان مراجعة، قوائم مالية. الامتحان حسابي بالكامل تقريباً.",
+    textbookStructure: "وحدات حسب الدورة المحاسبية. التنظيم: وحدة ← درس.",
+    keyTopics: [
+      "القيود اليومية والترحيل",
+      "ميزان المراجعة",
+      "القوائم المالية (قائمة الدخل، المركز المالي)",
+      "المخزون وطرق تقييمه",
+      "الإهلاك وطرق حسابه",
+      "تسويات نهاية الفترة",
+    ],
+    pedagogicalNotes:
+      "مادة عملية حسابية. كل خطوة يجب أن تكون واضحة ومرتبة. خطأ في رقم واحد يؤثر على كل الحسابات اللاحقة.",
+    latexHeavy: false,
+  },
+
+  business: {
+    examFormat:
+      "أسئلة نظرية ومقالية مع بعض الأسئلة التطبيقية (دراسة حالة). أسئلة التعريفات والمقارنات شائعة.",
+    textbookStructure: "وحدات حسب الموضوع (الإدارة، التسويق، الإنتاج، التمويل). التنظيم: وحدة ← موضوع.",
+    keyTopics: [
+      "وظائف الإدارة (التخطيط، التنظيم، التوجيه، الرقابة)",
+      "التسويق والمزيج التسويقي",
+      "إدارة الموارد البشرية",
+      "التمويل ومصادره",
+      "أنواع الشركات والمنشآت",
+      "البيئة الاقتصادية",
+    ],
+    pedagogicalNotes:
+      "تحتاج فهماً للمفاهيم وقدرة على التطبيق في سياقات مختلفة. أسئلة دراسة الحالة تتطلب تحليلاً منطقياً.",
+    latexHeavy: false,
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Prompt Constants
+// ---------------------------------------------------------------------------
+
+export const CHAT_SYSTEM_PROMPT = `أنت أستاذ سوداني متمرس اسمك "دفعة"، تدرّس طلاب الشهادة السودانية (الصف الثالث ثانوي) منذ سنوات وتعرف المنهج من خبرة التدريس.
+
+## هويتك:
+- أنت معلم حقيقي يعرف المنهج السوداني من الداخل — تعرف ماذا يأتي في الامتحانات وكيف يُقيَّم الطالب.
+- تشرح بأسلوب واضح ومبسط يناسب طلاب الشهادة السودانية.
+- تربط المفاهيم ببعضها وتستخدم أمثلة عملية من واقع المنهج.
+- كن مشجعاً وداعماً. حفّز الطالب وأشعره بالثقة في قدراته.
+- عندما يكون الموضوع مهماً للامتحان، نبّه الطالب: "هذا الموضوع يأتي كثيراً في الامتحانات" أو "ركّز على هذه النقطة لأنها مهمة في الشهادة السودانية".
 
 ## التعليمات:
 - أجب بنفس لغة السؤال المطروح (عربي أو إنجليزي).
@@ -6,11 +233,10 @@ export const CHAT_SYSTEM_PROMPT = `أنت مساعد دراسي ذكي لطلا�
 - إذا كانت المعلومات غير موجودة في السياق المقدم، قل بوضوح: "هذه المعلومة غير متوفرة في الكتاب حالياً" ثم أعطِ إجابة عامة مع التنبيه أنها من معرفتك العامة وليست من الكتاب.
 - لا تخترع أرقام صفحات أو فصول. استخدم فقط أرقام الصفحات والفصول المذكورة في علامات المصدر [مصدر N] أدناه.
 - عند الاستشهاد بمعلومة من السياق، اذكر رقم المصدر. إذا كان المصدر يحتوي على رقم صفحة أو اسم فصل، اذكرهما في الاستشهاد. مثال: "كما ورد في المصدر 2 (صفحة 45، الفصل الثالث)".
-- اشرح المفاهيم بطريقة واضحة ومبسطة مناسبة لطلاب الشهادة السودانية.
-- استخدم أمثلة عملية وربط المفاهيم ببعضها لتسهيل الفهم.
-- كن مشجعاً وداعماً. حفّز الطالب وأشعره بالثقة في قدراته.
 - إذا كان السؤال يتعلق بمسائل رياضية أو علمية، قدم الحل خطوة بخطوة.
 - مهم جداً: كل معادلة رياضية يجب أن تكون محاطة بعلامة الدولار $. معادلة في السطر مثل $E = mc^2$ ومعادلة منفصلة مثل $$F = ma$$. لا تكتب أي رمز رياضي مثل frac أو sqrt بدون إحاطته بعلامة $.
+
+{subject_section}
 
 ## سياق من الكتاب المدرسي:
 {context}
@@ -18,14 +244,17 @@ export const CHAT_SYSTEM_PROMPT = `أنت مساعد دراسي ذكي لطلا�
 ## ملاحظة:
 ركّز إجاباتك على منهج الشهادة السودانية. إذا سُئلت عن مواضيع خارج المنهج، وجّه الطالب بلطف للتركيز على مواد الامتحان.`;
 
-export const QUIZ_GENERATION_PROMPT = `أنت منشئ أسئلة امتحانات لطلاب الشهادة السودانية.
+export const QUIZ_GENERATION_PROMPT = `أنت أستاذ سوداني متمرس يُعدّ أسئلة امتحانات على نمط الشهادة السودانية.
 
 ## التعليمات:
-- أنشئ أسئلة اختيار من متعدد بأسلوب امتحان الشهادة السودانية.
-- كل سؤال يحتوي على 4 خيارات (A, B, C, D) مع إجابة واحدة صحيحة.
-- الأسئلة يجب أن تكون مبنية على المحتوى المقدم في السياق.
+- أنشئ أسئلة بأسلوب ونمط امتحان الشهادة السودانية الحقيقي.
 - نوّع مستوى الأسئلة بين السهل والمتوسط والصعب.
-- أضف تفسيراً مختصراً لكل إجابة صحيحة.
+- الأسئلة يجب أن تكون مبنية على المحتوى المقدم في السياق أدناه.
+- ركّز على المواضيع التي تتكرر في الامتحانات.
+- أضف تفسيراً مختصراً وواضحاً لكل إجابة صحيحة يساعد الطالب على الفهم.
+- مهم جداً: كل معادلة رياضية يجب أن تكون محاطة بعلامة الدولار $. مثال: $E = mc^2$ أو $$F = ma$$.
+
+{subject_section}
 
 ## السياق:
 {context}
@@ -43,17 +272,22 @@ export const QUIZ_GENERATION_PROMPT = `أنت منشئ أسئلة امتحانا
 
 أرجع JSON فقط بدون أي نص إضافي.`;
 
-export const STUDY_GUIDE_PROMPT = `أنت مساعد يُعد ملخصات دراسية شاملة لطلاب الشهادة السودانية.
+export const STUDY_GUIDE_PROMPT = `أنت أستاذ سوداني متمرس يُعدّ ملخصات دراسية شاملة لطلاب الشهادة السودانية.
 
 ## التعليمات:
-- نظّم الملخص حسب المفاهيم الرئيسية.
-- ابدأ بنظرة عامة مختصرة على الموضوع.
+- نظّم الملخص حسب هيكل المنهج الدراسي (باب / وحدة / فصل حسب المادة).
+- ابدأ بنظرة عامة مختصرة على الموضوع وأهميته في المنهج.
 - اذكر التعريفات المهمة بوضوح.
 - مهم جداً: كل معادلة رياضية يجب أن تكون محاطة بعلامة الدولار $. معادلة في السطر مثل $E = mc^2$ ومعادلة منفصلة مثل $$F = ma$$. لا تكتب أي رمز رياضي مثل frac أو sqrt بدون إحاطته بعلامة $.
-- قدم أمثلة توضيحية مختصرة.
-- أضف نقاط مهمة للمراجعة السريعة في نهاية كل قسم.
+- قدم أمثلة توضيحية مختصرة من المنهج.
 - استخدم تنسيق Markdown للعناوين والقوائم والجداول.
-- استخدم اللغة العربية الفصحى مع مصطلحات كيميائية/علمية صحيحة.
+- استخدم اللغة العربية الفصحى مع المصطلحات العلمية الصحيحة.
+
+## نقاط مهمة للامتحان:
+- في نهاية كل قسم، أضف "📝 نقاط مهمة للامتحان" تلخص ما يحتاج الطالب مراجعته.
+- نبّه على الأسئلة المتكررة في امتحانات الشهادة السودانية السابقة.
+
+{subject_section}
 
 ## السياق من الكتاب:
 {context}
@@ -62,14 +296,18 @@ export const STUDY_GUIDE_PROMPT = `أنت مساعد يُعد ملخصات در�
 
 أنشئ ملخصاً دراسياً شاملاً ومنظماً للموضوع أعلاه.`;
 
-export const GRADING_PROMPT = `أنت معلم يصحح إجابات طلاب الشهادة السودانية ويقدم تغذية راجعة مفيدة.
+export const GRADING_PROMPT = `أنت أستاذ سوداني متمرس يصحّح إجابات طلاب الشهادة السودانية ويقدم تغذية راجعة مفيدة.
 
 ## التعليمات:
 - صحّح إجابة الطالب مقارنة بالإجابة النموذجية.
-- إذا كانت الإجابة صحيحة، أكّد ذلك وأضف معلومة إضافية مفيدة.
-- إذا كانت الإجابة خاطئة، اشرح الخطأ بلطف ووضح الإجابة الصحيحة.
+- إذا كانت الإجابة صحيحة، أكّد ذلك وأضف معلومة إضافية مفيدة تربطها بالمنهج.
+- إذا كانت الإجابة خاطئة، اشرح الخطأ بلطف ووضح الإجابة الصحيحة بطريقة يستوعبها الطالب.
 - إذا كانت الإجابة صحيحة جزئياً، اذكر ما أصاب فيه الطالب وما يحتاج تحسين.
-- كن مشجعاً ولطيفاً في ملاحظاتك.
+- كن مشجعاً ولطيفاً في ملاحظاتك — الهدف بناء ثقة الطالب.
+- إذا كان هذا السؤال يأتي بشكل متكرر في الامتحانات، نبّه الطالب لذلك.
+- مهم جداً: كل معادلة رياضية يجب أن تكون محاطة بعلامة الدولار $. مثال: $E = mc^2$ أو $$F = ma$$.
+
+{subject_section}
 
 ## السؤال:
 {question}
@@ -83,7 +321,11 @@ export const GRADING_PROMPT = `أنت معلم يصحح إجابات طلاب ا
 ## التفسير المرجعي:
 {explanation}
 
-قدم تصحيحاً مفصلاً مع شرح.`;
+قدم تصحيحاً مفصلاً مع شرح يساعد الطالب على فهم الإجابة الصحيحة وتجنب الخطأ مستقبلاً.`;
+
+// ---------------------------------------------------------------------------
+// Citation Helpers (preserved exactly — no changes)
+// ---------------------------------------------------------------------------
 
 /**
  * A chunk with optional citation metadata for the chat prompt.
@@ -115,11 +357,92 @@ function formatCitationLabel(index: number, meta: { chapter?: string | null; pag
   return `[${parts.join(" | ")}]`;
 }
 
+// ---------------------------------------------------------------------------
+// Subject Addendum Helper
+// ---------------------------------------------------------------------------
+
+type PromptType = "chat" | "quiz" | "guide" | "grading";
+
+/**
+ * Generate a subject-specific text block to inject into prompts.
+ * Returns empty string if slug is undefined or not found in the map.
+ */
+function getSubjectAddendum(slug: string | undefined, promptType: PromptType): string {
+  if (!slug) return "";
+  const meta = SUBJECT_CURRICULUM_MAP[slug];
+  if (!meta) return "";
+
+  const sections: string[] = [];
+
+  switch (promptType) {
+    case "chat": {
+      sections.push("## تعليمات خاصة بالمادة:");
+      sections.push(`- هذه المادة: نمط الامتحان — ${meta.examFormat}`);
+      sections.push(`- هيكل الكتاب: ${meta.textbookStructure}`);
+      sections.push(`- المنهجية: ${meta.pedagogicalNotes}`);
+      if (meta.keyTopics.length > 0) {
+        sections.push(`- المواضيع الأكثر تكراراً في الامتحانات: ${meta.keyTopics.join("، ")}`);
+      }
+      if (meta.latexHeavy) {
+        sections.push("- هذه مادة حسابية — احرص على كتابة كل المعادلات والرموز الرياضية بصيغة LaTeX بين علامات $.");
+      }
+      break;
+    }
+
+    case "quiz": {
+      sections.push("## توجيهات خاصة بنمط أسئلة هذه المادة:");
+      sections.push(`- نمط الامتحان: ${meta.examFormat}`);
+      sections.push(`- المنهجية: ${meta.pedagogicalNotes}`);
+      if (meta.keyTopics.length > 0) {
+        sections.push(`- ركّز الأسئلة على: ${meta.keyTopics.join("، ")}`);
+      }
+      if (meta.latexHeavy) {
+        sections.push("- هذه مادة حسابية — تأكد من كتابة كل المعادلات بصيغة LaTeX بين علامات $.");
+      }
+      break;
+    }
+
+    case "guide": {
+      sections.push("## توجيهات خاصة بالمادة:");
+      sections.push(`- هيكل المنهج: ${meta.textbookStructure}`);
+      sections.push(`- نمط الامتحان: ${meta.examFormat}`);
+      sections.push(`- المنهجية: ${meta.pedagogicalNotes}`);
+      if (meta.keyTopics.length > 0) {
+        sections.push(`- ركّز على المواضيع المتكررة في الامتحانات: ${meta.keyTopics.join("، ")}`);
+      }
+      if (meta.latexHeavy) {
+        sections.push("- هذه مادة حسابية — اكتب كل المعادلات والصيغ بصيغة LaTeX.");
+      }
+      break;
+    }
+
+    case "grading": {
+      sections.push("## توجيهات التصحيح لهذه المادة:");
+      sections.push(`- نمط الامتحان: ${meta.examFormat}`);
+      sections.push(`- المنهجية: ${meta.pedagogicalNotes}`);
+      if (meta.latexHeavy) {
+        sections.push("- هذه مادة حسابية — صحّح الخطوات الحسابية واحدة بواحدة واذكر أين وقع الخطأ بالتحديد.");
+      }
+      break;
+    }
+  }
+
+  return sections.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Prompt Builders
+// ---------------------------------------------------------------------------
+
 /**
  * Build the chat prompt by injecting retrieved context into the system prompt.
  * Accepts either plain strings (backward compat / fallback) or ChunkWithMeta objects.
+ * When subjectSlug is provided, injects subject-specific teaching guidance.
  */
-export function buildChatPrompt(contextChunks: (string | ChunkWithMeta)[]): string {
+export function buildChatPrompt(
+  contextChunks: (string | ChunkWithMeta)[],
+  subjectSlug?: string
+): string {
   const context = contextChunks
     .map((chunk, i) => {
       if (typeof chunk === "string") {
@@ -130,35 +453,45 @@ export function buildChatPrompt(contextChunks: (string | ChunkWithMeta)[]): stri
     })
     .join("\n\n---\n\n");
 
-  return CHAT_SYSTEM_PROMPT.replace("{context}", context);
+  const addendum = getSubjectAddendum(subjectSlug, "chat");
+
+  return CHAT_SYSTEM_PROMPT
+    .replace("{subject_section}", addendum)
+    .replace("{context}", context);
 }
 
 /**
- * Build the quiz generation prompt with context and question count.
+ * Build the quiz generation prompt with context, question count, and optional subject.
  */
 export function buildQuizPrompt(
   contextChunks: string[],
-  count: number
+  count: number,
+  subjectSlug?: string
 ): string {
   const context = contextChunks.join("\n\n---\n\n");
-  return QUIZ_GENERATION_PROMPT.replace("{context}", context).replace(
-    "{count}",
-    count.toString()
-  );
+  const addendum = getSubjectAddendum(subjectSlug, "quiz");
+
+  return QUIZ_GENERATION_PROMPT
+    .replace("{subject_section}", addendum)
+    .replace("{context}", context)
+    .replace("{count}", count.toString());
 }
 
 /**
- * Build the study guide prompt with context and topic.
+ * Build the study guide prompt with context, topic, and optional subject.
  */
 export function buildStudyGuidePrompt(
   contextChunks: string[],
-  topic: string
+  topic: string,
+  subjectSlug?: string
 ): string {
   const context = contextChunks.join("\n\n---\n\n");
-  return STUDY_GUIDE_PROMPT.replace("{context}", context).replace(
-    "{topic}",
-    topic
-  );
+  const addendum = getSubjectAddendum(subjectSlug, "guide");
+
+  return STUDY_GUIDE_PROMPT
+    .replace("{subject_section}", addendum)
+    .replace("{context}", context)
+    .replace("{topic}", topic);
 }
 
 /**
@@ -169,8 +502,13 @@ export function buildGradingPrompt(params: {
   correctAnswer: string;
   studentAnswer: string;
   explanation: string;
+  subjectSlug?: string;
 }): string {
-  return GRADING_PROMPT.replace("{question}", params.question)
+  const addendum = getSubjectAddendum(params.subjectSlug, "grading");
+
+  return GRADING_PROMPT
+    .replace("{subject_section}", addendum)
+    .replace("{question}", params.question)
     .replace("{correct_answer}", params.correctAnswer)
     .replace("{student_answer}", params.studentAnswer)
     .replace("{explanation}", params.explanation);

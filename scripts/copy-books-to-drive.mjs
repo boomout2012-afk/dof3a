@@ -1,11 +1,16 @@
 /**
- * Copy Sudanese Certificate textbooks directly from sudanexams.com's 
- * Google Drive to YOUR Google Drive — server-side, zero bandwidth.
+ * Copy Sudanese Certificate textbooks from sudanexams.com's Google Drive
+ * directly into YOUR Google Drive — server-side, zero bandwidth.
  * 
- * Usage:
- *   1. Create OAuth2 credentials at https://console.cloud.google.com
- *   2. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local
- *   3. Run: node scripts/copy-books-to-drive.mjs
+ * Setup (one-time):
+ *   1. Go to https://console.cloud.google.com
+ *   2. Create a project (or use existing)  
+ *   3. Enable Google Drive API
+ *   4. Go to Google Auth Platform > Branding > fill App name + email
+ *   5. Go to Audience > select External > add your Gmail as test user
+ *   6. Go to Clients > Create > Desktop app > Download JSON
+ *   7. Save as credentials.json in this scripts/ folder
+ *   8. Run: node scripts/copy-books-to-drive.mjs
  */
 import { google } from "googleapis";
 import http from "http";
@@ -14,13 +19,14 @@ import open from "open";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import readline from "readline";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const CREDENTIALS_PATH = join(__dirname, "credentials.json");
 const TOKEN_PATH = join(__dirname, "..", ".gdrive-token.json");
 
 // All 28 books from sudanexams.com — Google Drive file IDs
 const BOOKS = [
-  // Main textbooks (23)
   { name: "التربية الإسلامية", gdId: "1BMBbO6pfmZy2C36v3ChLNkln7kowNpr_" },
   { name: "الأدب والمطالعة", gdId: "1ymU84yLfKY6OUxKxfZRr9kEiTf0k960m" },
   { name: "البلاغة والتعبير", gdId: "17qkn8DBFAIGZw7pWU4x-oDrKcpMLBbSM" },
@@ -44,7 +50,6 @@ const BOOKS = [
   { name: "العلوم التجارية", gdId: "1ewR89AdByT9OAdnuBfXR4i4S9H9BFA74" },
   { name: "العلوم الأسرية", gdId: "1uSIztaxQ_sOZ4ryf8a6sB1xWNurAZN2D" },
   { name: "الإنتاج الزراعي والحيواني", gdId: "1JXo0KuEPvHrPek5VcTY2aQiz784IdT31" },
-  // Arts & Design chapters (5)
   { name: "الفنون والتصميم - الباب الأول", gdId: "10qTCGDsDmETjsf994nJRwavmAc9qruFP" },
   { name: "الفنون والتصميم - الباب الثاني", gdId: "1pF8DPyVRnVwnxyD6KTjUovFzZE5_N_lx" },
   { name: "الفنون والتصميم - الباب الثالث", gdId: "16wMGQNxM0IS9wMGnYLfuZ3aHAHhTvPdI" },
@@ -53,45 +58,48 @@ const BOOKS = [
 ];
 
 const SCOPES = ["https://www.googleapis.com/auth/drive"];
-const REDIRECT_PORT = 3456;
-const REDIRECT_URI = `http://localhost:${REDIRECT_PORT}/oauth2callback`;
 
-function loadEnv() {
-  const envPath = join(__dirname, "..", ".env.local");
-  if (!existsSync(envPath)) {
-    console.error("❌ .env.local not found. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.");
-    process.exit(1);
-  }
-  const lines = readFileSync(envPath, "utf-8").split("\n");
-  for (const line of lines) {
-    const m = line.match(/^([^#=]+)=(.*)$/);
-    if (m) process.env[m[1].trim()] = m[2].trim();
-  }
+function askQuestion(prompt) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => rl.question(prompt, (answer) => { rl.close(); resolve(answer.trim()); }));
 }
 
 async function authorize() {
-  loadEnv();
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!clientId || !clientSecret) {
-    console.error("❌ GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET required in .env.local");
+  if (!existsSync(CREDENTIALS_PATH)) {
+    console.error(`\n❌ credentials.json not found at:\n   ${CREDENTIALS_PATH}\n`);
+    console.error(`Download it from Google Cloud Console:`);
+    console.error(`  1. Go to https://console.cloud.google.com`);
+    console.error(`  2. Google Auth Platform > Clients`);
+    console.error(`  3. Click your Desktop client > Download JSON`);
+    console.error(`  4. Save as: scripts/credentials.json\n`);
     process.exit(1);
   }
 
-  const oauth2 = new google.auth.OAuth2(clientId, clientSecret, REDIRECT_URI);
+  const content = JSON.parse(readFileSync(CREDENTIALS_PATH, "utf-8"));
+  // Desktop apps use "installed" key, Web apps use "web" key
+  const creds = content.installed || content.web;
+  if (!creds) {
+    console.error("❌ Invalid credentials.json — must be a Desktop app or Web app credential.");
+    process.exit(1);
+  }
+
+  const oauth2 = new google.auth.OAuth2(
+    creds.client_id,
+    creds.client_secret,
+    creds.redirect_uris?.[0] || "http://localhost"
+  );
 
   // Check for saved token
   if (existsSync(TOKEN_PATH)) {
     const token = JSON.parse(readFileSync(TOKEN_PATH, "utf-8"));
     oauth2.setCredentials(token);
-    // Refresh if expired
     if (token.expiry_date && Date.now() > token.expiry_date - 60000) {
       try {
         const { credentials } = await oauth2.refreshAccessToken();
         oauth2.setCredentials(credentials);
         writeFileSync(TOKEN_PATH, JSON.stringify(credentials));
       } catch {
-        console.log("Token expired, re-authenticating...");
+        console.log("⚠️  Token expired, re-authenticating...\n");
         return await getNewToken(oauth2);
       }
     }
@@ -101,53 +109,35 @@ async function authorize() {
   return await getNewToken(oauth2);
 }
 
-function getNewToken(oauth2) {
-  return new Promise((resolve, reject) => {
-    const authUrl = oauth2.generateAuthUrl({
-      access_type: "offline",
-      scope: SCOPES,
-      prompt: "consent",
-    });
-
-    const server = http.createServer(async (req, res) => {
-      try {
-        const url = new URL(req.url, `http://localhost:${REDIRECT_PORT}`);
-        if (url.pathname !== "/oauth2callback") return;
-
-        const code = url.searchParams.get("code");
-        if (!code) {
-          res.end("No code received.");
-          return;
-        }
-
-        const { tokens } = await oauth2.getToken(code);
-        oauth2.setCredentials(tokens);
-        writeFileSync(TOKEN_PATH, JSON.stringify(tokens));
-
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end("<h1>✅ تم التفويض بنجاح! يمكنك إغلاق هذه النافذة.</h1><p>Authorization successful! You can close this tab.</p>");
-        server.close();
-        resolve(oauth2);
-      } catch (err) {
-        res.end("Error: " + err.message);
-        reject(err);
-      }
-    });
-
-    server.listen(REDIRECT_PORT, () => {
-      console.log(`\n🔑 Opening browser for Google authorization...\n`);
-      console.log(`If it doesn't open, visit:\n${authUrl}\n`);
-      open(authUrl);
-    });
+async function getNewToken(oauth2) {
+  const authUrl = oauth2.generateAuthUrl({
+    access_type: "offline",
+    scope: SCOPES,
+    prompt: "consent",
   });
+
+  console.log("\n🔑 Open this URL in your browser to authorize:\n");
+  console.log(authUrl);
+  console.log("");
+
+  // Try to open browser automatically
+  try { await open(authUrl); } catch { /* manual open */ }
+
+  // For Desktop apps, Google shows the code on screen — user copies it
+  const code = await askQuestion("📋 Paste the authorization code here: ");
+
+  const { tokens } = await oauth2.getToken(code);
+  oauth2.setCredentials(tokens);
+  writeFileSync(TOKEN_PATH, JSON.stringify(tokens));
+  console.log("\n✅ Authorization saved!\n");
+  return oauth2;
 }
 
-async function createFolder(drive, folderName, parentId) {
+async function createFolder(drive, folderName) {
   const res = await drive.files.create({
     requestBody: {
       name: folderName,
       mimeType: "application/vnd.google-apps.folder",
-      ...(parentId && { parents: [parentId] }),
     },
     fields: "id, name",
   });
@@ -166,14 +156,14 @@ async function copyFile(drive, sourceFileId, newName, folderId) {
     });
     return res.data;
   } catch (err) {
-    // If copy fails (source not shared publicly), return error info
-    return { error: err.message || String(err) };
+    const msg = err.errors?.[0]?.message || err.message || String(err);
+    return { error: msg };
   }
 }
 
 async function main() {
   console.log("📚 كتب الشهادة السودانية → Google Drive");
-  console.log("=" .repeat(50));
+  console.log("=".repeat(50));
   console.log(`\n${BOOKS.length} books to copy (server-side, no download)\n`);
 
   const auth = await authorize();
@@ -182,14 +172,14 @@ async function main() {
   // Create folder
   console.log("📁 Creating folder: كتب الشهادة السودانية");
   const folderId = await createFolder(drive, "كتب الشهادة السودانية");
-  console.log(`   ✓ Folder created: https://drive.google.com/drive/folders/${folderId}\n`);
+  console.log(`   ✓ https://drive.google.com/drive/folders/${folderId}\n`);
 
   let success = 0;
   let failed = 0;
 
   for (let i = 0; i < BOOKS.length; i++) {
     const book = BOOKS[i];
-    const num = `[${i + 1}/${BOOKS.length}]`;
+    const num = `[${String(i + 1).padStart(2)}/${BOOKS.length}]`;
     process.stdout.write(`  ${num} ${book.name}...`);
 
     const result = await copyFile(drive, book.gdId, `${book.name}.pdf`, folderId);
