@@ -1,0 +1,7 @@
+data/
+scripts/
+.gsd/
+*.pdf
+*.ipynb
+.gdrive-token.json
+credentials.json
