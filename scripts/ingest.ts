@@ -210,7 +210,17 @@ async function extractPdfText(filepath: string): Promise<string | null> {
 }
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const EMBED_RETRY_BACKOFF = [3, 8, 15, 30, 60]; // seconds
+
+// ---------------------------------------------------------------------------
 // Embedding batching (batch of 5, individual embedText calls per K001)
+// With network retry for unstable connections.
 // ---------------------------------------------------------------------------
 async function embedChunkBatch(
   chunks: Chunk[],
@@ -219,16 +229,27 @@ async function embedChunkBatch(
 ): Promise<(number[] | null)[]> {
   const results: (number[] | null)[] = [];
   for (let i = 0; i < chunks.length; i++) {
-    try {
-      const embedding = await embedText(chunks[i].content);
-      results.push(embedding);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(
-        `\n  ⚠ Embedding failed for chunk ${startIdx + i + 1}/${totalCount}: ${msg}`
-      );
-      results.push(null);
+    let embedding: number[] | null = null;
+    for (let attempt = 0; attempt < EMBED_RETRY_BACKOFF.length; attempt++) {
+      try {
+        embedding = await embedText(chunks[i].content);
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (attempt < EMBED_RETRY_BACKOFF.length - 1) {
+          const waitSec = EMBED_RETRY_BACKOFF[attempt];
+          process.stdout.write(
+            `\n  ⚠ Embedding retry chunk ${startIdx + i + 1}/${totalCount} in ${waitSec}s: ${msg}`
+          );
+          await sleep(waitSec * 1000);
+        } else {
+          console.error(
+            `\n  ❌ Embedding failed for chunk ${startIdx + i + 1}/${totalCount} after ${EMBED_RETRY_BACKOFF.length} attempts: ${msg}`
+          );
+        }
+      }
     }
+    results.push(embedding);
   }
   return results;
 }

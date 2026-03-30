@@ -58,8 +58,8 @@ async function main(): Promise<void> {
   const completed: string[] = [];
   const failed: string[] = [];
 
-  /** Max concurrent extractions — balances speed vs API rate limits. */
-  const CONCURRENCY = 3;
+  /** Max concurrent extractions — set to 1 for unreliable connections. */
+  const CONCURRENCY = 1;
 
   console.log(`\n📚 Batch Gemini PDF Extraction`);
   console.log(`   Total scanned textbooks: ${entries.length}`);

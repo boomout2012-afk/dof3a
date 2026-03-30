@@ -13,10 +13,16 @@ const GEMINI_UPLOAD_BASE =
 const MAX_INLINE_SIZE = 20 * 1024 * 1024;
 
 /** Maximum retry attempts for rate-limit (429) responses. */
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 5;
 
-/** Backoff delays for 429 retries (seconds). */
-const RETRY_BACKOFF = [5, 15, 45];
+/** Backoff delays for retries (seconds). */
+const RETRY_BACKOFF = [5, 10, 20, 40, 60];
+
+/** Maximum retry attempts for network-level failures (fetch throws). */
+const NETWORK_RETRIES = 5;
+
+/** Backoff delays for network retries (seconds). */
+const NETWORK_RETRY_BACKOFF = [3, 8, 15, 30, 60];
 
 // ---------------------------------------------------------------------------
 // Types
@@ -230,29 +236,21 @@ export class GeminiPdfExtractor {
     const stat = fs.statSync(resolvedPath);
     const displayName = path.basename(resolvedPath);
 
-    // Step 1: Initiate resumable upload
+    // Step 1: Initiate resumable upload (with network retry)
     const initUrl = `${GEMINI_UPLOAD_BASE}/files?key=${apiKey}`;
-    let initRes: Response;
-    try {
-      initRes = await fetch(initUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Goog-Upload-Protocol": "resumable",
-          "X-Goog-Upload-Command": "start",
-          "X-Goog-Upload-Header-Content-Length": String(stat.size),
-          "X-Goog-Upload-Header-Content-Type": "application/pdf",
-        },
-        body: JSON.stringify({
-          file: { displayName },
-        }),
-      });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(
-        `GeminiPdfExtractor: Network error initiating File API upload — ${message}`,
-      );
-    }
+    const initRes = await this.fetchWithNetworkRetry(initUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Upload-Protocol": "resumable",
+        "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": String(stat.size),
+        "X-Goog-Upload-Header-Content-Type": "application/pdf",
+      },
+      body: JSON.stringify({
+        file: { displayName },
+      }),
+    }, "File API initiate");
 
     if (!initRes.ok) {
       const body = await safeReadBody(initRes);
@@ -269,25 +267,17 @@ export class GeminiPdfExtractor {
       );
     }
 
-    // Step 2: Upload bytes
+    // Step 2: Upload bytes (with network retry)
     const fileBuffer = fs.readFileSync(resolvedPath);
-    let uploadRes: Response;
-    try {
-      uploadRes = await fetch(uploadUrl, {
-        method: "POST",
-        headers: {
-          "Content-Length": String(stat.size),
-          "X-Goog-Upload-Offset": "0",
-          "X-Goog-Upload-Command": "upload, finalize",
-        },
-        body: fileBuffer,
-      });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(
-        `GeminiPdfExtractor: Network error uploading file — ${message}`,
-      );
-    }
+    const uploadRes = await this.fetchWithNetworkRetry(uploadUrl, {
+      method: "POST",
+      headers: {
+        "Content-Length": String(stat.size),
+        "X-Goog-Upload-Offset": "0",
+        "X-Goog-Upload-Command": "upload, finalize",
+      },
+      body: fileBuffer,
+    }, "File upload");
 
     if (!uploadRes.ok) {
       const body = await safeReadBody(uploadRes);
@@ -316,7 +306,40 @@ export class GeminiPdfExtractor {
   // -----------------------------------------------------------------------
 
   /**
-   * Make a Gemini generateContent request with retry logic for 429/503.
+   * Fetch with automatic retry on network-level failures (fetch throws).
+   * Handles unstable connections by retrying with backoff before giving up.
+   */
+  private async fetchWithNetworkRetry(
+    url: string,
+    init: RequestInit,
+    label: string,
+  ): Promise<Response> {
+    for (let attempt = 0; attempt <= NETWORK_RETRIES; attempt++) {
+      try {
+        return await fetch(url, init);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (attempt < NETWORK_RETRIES) {
+          const waitSec = NETWORK_RETRY_BACKOFF[attempt];
+          console.warn(
+            `GeminiPdfExtractor: Network error (${label}) — ${message}. ` +
+              `Retrying in ${waitSec}s (attempt ${attempt + 2}/${NETWORK_RETRIES + 1})`,
+          );
+          await sleep(waitSec * 1000);
+        } else {
+          throw new Error(
+            `GeminiPdfExtractor: Network error (${label}) after ${NETWORK_RETRIES + 1} attempts — ${message}`,
+          );
+        }
+      }
+    }
+    // TypeScript needs this — unreachable after the throw above
+    throw new Error("GeminiPdfExtractor: Unreachable");
+  }
+
+  /**
+   * Make a Gemini generateContent request with retry logic for 429/503
+   * and network-level failures.
    */
   private async geminiRequestWithRetry(
     apiPath: string,
@@ -326,19 +349,11 @@ export class GeminiPdfExtractor {
     const url = `${GEMINI_BASE}/${apiPath}${apiPath.includes("?") ? "&" : "?"}key=${apiKey}`;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new Error(
-          `GeminiPdfExtractor: Network error calling ${apiPath} — ${message}`,
-        );
-      }
+      const res = await this.fetchWithNetworkRetry(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }, apiPath);
 
       if (res.ok) {
         return (await res.json()) as Record<string, unknown>;
@@ -354,12 +369,13 @@ export class GeminiPdfExtractor {
         continue;
       }
 
-      // Service unavailable — one retry
-      if (res.status === 503 && attempt === 0) {
+      // Service unavailable — retry
+      if (res.status === 503 && attempt < MAX_RETRIES) {
+        const waitSec = RETRY_BACKOFF[attempt];
         console.warn(
-          "GeminiPdfExtractor: 503 service unavailable — retrying in 5s",
+          `GeminiPdfExtractor: 503 service unavailable — retrying in ${waitSec}s`,
         );
-        await sleep(5000);
+        await sleep(waitSec * 1000);
         continue;
       }
 
