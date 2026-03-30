@@ -138,7 +138,7 @@ function generateSQL(papers: ExamPaperEntry[]): string {
     byYear.get(p.year)!.push(p);
   }
 
-  const years = [...byYear.keys()].sort((a, b) => b - a);
+  const years = Array.from(byYear.keys()).sort((a, b) => b - a);
 
   const lines: string[] = [
     "-- =============================================================================",
@@ -322,7 +322,7 @@ async function main() {
   const validPapers = allPapers.filter((p) => !DROP_SLUGS.has(p.subject));
   const droppedCount = allPapers.length - validPapers.length;
   console.log(
-    `[seed-exam-papers] ${validPapers.length} valid papers (${droppedCount} dropped: ${[...DROP_SLUGS].join(", ")})`,
+    `[seed-exam-papers] ${validPapers.length} valid papers (${droppedCount} dropped: ${Array.from(DROP_SLUGS).join(", ")})`,
   );
 
   // Validate all slugs resolve to known subjects
@@ -337,7 +337,7 @@ async function main() {
 
   if (unmappedSlugs.size > 0) {
     console.error(
-      `[seed-exam-papers] FATAL: Unmapped slugs: ${[...unmappedSlugs].join(", ")}`,
+      `[seed-exam-papers] FATAL: Unmapped slugs: ${Array.from(unmappedSlugs).join(", ")}`,
     );
     process.exit(1);
   }
@@ -351,7 +351,7 @@ async function main() {
     const key = `${p.subject} → ${appSlug} → ${nameEn}`;
     slugCounts.set(key, (slugCounts.get(key) ?? 0) + 1);
   }
-  for (const [mapping, count] of [...slugCounts.entries()].sort()) {
+  for (const [mapping, count] of Array.from(slugCounts.entries()).sort()) {
     console.log(`  ${mapping} (${count} papers)`);
   }
 

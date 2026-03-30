@@ -51,7 +51,12 @@ export default function ExamsPage() {
           throw new Error(`HTTP ${res.status}`);
         }
         const data = await res.json();
-        setPapers(data.papers ?? []);
+        // Filter to only show papers for subjects in the student's academic path
+        const allPapers: ExamPaper[] = data.papers ?? [];
+        const pathPapers = allPapers.filter(
+          (p) => p.subjects?.name_en && nameEnToId[p.subjects.name_en]
+        );
+        setPapers(pathPapers);
       } catch (err) {
         console.error("[exams] Failed to fetch exam papers:", err);
         setError("فشل تحميل أوراق الامتحانات. حاول مرة أخرى.");
@@ -60,7 +65,7 @@ export default function ExamsPage() {
       }
     }
     fetchPapers();
-  }, []);
+  }, [nameEnToId]);
 
   const years = Array.from(new Set(papers.map((p) => p.year))).sort(
     (a, b) => b - a
