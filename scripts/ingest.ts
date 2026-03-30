@@ -62,6 +62,7 @@ const FILE_TO_SUBJECT: Record<string, string> = {
   "physics.pdf": "physics",
   "chemistry.pdf": "chemistry",
   "biology.pdf": "biology",
+  "biology_ar.pdf": "biology",
   "computer_science.pdf": "computer_science",
   "engineering.pdf": "engineering",
   "family_science.pdf": "family_science",
@@ -118,6 +119,7 @@ const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
 const FORCE = args.includes("--force");
 const CLEAR = args.includes("--clear");
+const GUIDE_ONLY = args.includes("--guide-only");
 const HELP = args.includes("--help") || args.includes("-h");
 
 // --file <pattern> — process only files whose name contains the pattern
@@ -134,6 +136,7 @@ Usage:
   npx tsx scripts/ingest.ts --force              Try pdfjs fallback when Gemini extraction is missing (don't skip)
   npx tsx scripts/ingest.ts --clear              Wipe ALL existing chunks + documents before ingesting (clean slate)
   npx tsx scripts/ingest.ts --file <pattern>     Process only files matching pattern (e.g. --file math)
+  npx tsx scripts/ingest.ts --guide-only         Ingest only the exam guide (skip textbooks)
   npx tsx scripts/ingest.ts --help               Show this help
 
 Flags can be combined:
@@ -816,10 +819,14 @@ async function main(): Promise<void> {
 
   const allStats: FileStats[] = [];
 
-  for (const filename of filesToProcess) {
-    const subjectKey = FILE_TO_SUBJECT[filename];
-    const fileStats = await ingestFile(filename, subjectKey, supabase!);
-    allStats.push(fileStats);
+  if (!GUIDE_ONLY) {
+    for (const filename of filesToProcess) {
+      const subjectKey = FILE_TO_SUBJECT[filename];
+      const fileStats = await ingestFile(filename, subjectKey, supabase!);
+      allStats.push(fileStats);
+    }
+  } else {
+    console.log("\n⏭️  --guide-only: skipping textbook ingestion");
   }
 
   // --- Summary ---
@@ -850,7 +857,7 @@ async function main(): Promise<void> {
   if (skipped > 0) console.log(`  ⚠ ${skipped} textbook(s) skipped`);
 
   // --- Exam guide (skip when --file filter is active) ---
-  const examStats = FILE_FILTER ? [] : await ingestExamGuide(supabase);
+  const examStats = (FILE_FILTER && !GUIDE_ONLY) ? [] : await ingestExamGuide(supabase);
 
   if (examStats.length > 0) {
     console.log("\n" + "=".repeat(60));
