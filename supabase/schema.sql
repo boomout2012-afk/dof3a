@@ -97,10 +97,13 @@ create table public.quiz_questions (
   id uuid primary key default extensions.uuid_generate_v4(),
   quiz_id uuid not null references public.quizzes on delete cascade,
   question_text text not null,
-  options jsonb not null, -- { "A": "...", "B": "...", "C": "...", "D": "..." }
+  question_type text not null default 'mcq' check (question_type in ('mcq', 'short_answer', 'essay', 'calculation')),
+  options jsonb, -- { "A": "...", "B": "...", "C": "...", "D": "..." } — nullable for non-MCQ types
   correct_answer text not null,
   user_answer text,
   explanation text,
+  max_score numeric not null default 1,
+  grading_feedback text,
   order_num integer not null
 );
 
