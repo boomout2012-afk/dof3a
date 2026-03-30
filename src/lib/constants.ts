@@ -25,8 +25,6 @@ export const SUBJECTS: Subject[] = [
   { id: "biology", nameAr: "الأحياء", nameEn: "Biology", path: "sciences", icon: "🧬" },
   { id: "computer_science", nameAr: "علوم الحاسوب", nameEn: "Computer Science", path: "sciences", icon: "💻" },
   { id: "engineering", nameAr: "العلوم الهندسية", nameEn: "Engineering", path: "sciences", icon: "🔧" },
-  { id: "family_science", nameAr: "العلوم الأسرية", nameEn: "Family Science", path: "sciences", icon: "🏠" },
-
   // Arts path — mandatory
   { id: "math_basic", nameAr: "الرياضيات الأساسية", nameEn: "Basic Mathematics", path: "arts", icon: "📐" },
   { id: "geography", nameAr: "الجغرافيا", nameEn: "Geography", path: "arts", icon: "🌍" },
@@ -35,9 +33,8 @@ export const SUBJECTS: Subject[] = [
   { id: "islamic_studies", nameAr: "الدراسات الإسلامية", nameEn: "Islamic Studies Advanced", path: "arts", icon: "📗" },
   { id: "english_literature", nameAr: "الأدب الإنجليزي", nameEn: "English Literature", path: "arts", icon: "📚" },
   { id: "french", nameAr: "اللغة الفرنسية", nameEn: "French", path: "arts", icon: "🇫🇷" },
-
-  // Shared elective (both paths can pick)
-  { id: "arts_design", nameAr: "الفنون والتصميم", nameEn: "Arts & Design", path: "common", icon: "🎨" },
+  { id: "family_science", nameAr: "العلوم الأسرية", nameEn: "Family Science", path: "arts", icon: "🏠" },
+  { id: "arts_design", nameAr: "الفنون والتصميم", nameEn: "Arts & Design", path: "arts", icon: "🎨" },
 ];
 
 export function getSubjectsForPath(path: AcademicPath): Subject[] {

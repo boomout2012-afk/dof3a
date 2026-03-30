@@ -18,7 +18,6 @@ const FAKE_SUBJECTS = [
   { id: "uuid-biology", name_ar: "الأحياء", name_en: "Biology", path: "sciences", icon: "🧬" },
   { id: "uuid-computer_science", name_ar: "علوم الحاسوب", name_en: "Computer Science", path: "sciences", icon: "💻" },
   { id: "uuid-engineering", name_ar: "العلوم الهندسية", name_en: "Engineering", path: "sciences", icon: "🔧" },
-  { id: "uuid-family_science", name_ar: "العلوم الأسرية", name_en: "Family Science", path: "sciences", icon: "🏠" },
   // Arts — mandatory
   { id: "uuid-math_basic", name_ar: "الرياضيات الأساسية", name_en: "Basic Mathematics", path: "arts", icon: "📐" },
   { id: "uuid-geography", name_ar: "الجغرافيا", name_en: "Geography", path: "arts", icon: "🌍" },
@@ -27,8 +26,8 @@ const FAKE_SUBJECTS = [
   { id: "uuid-islamic_studies", name_ar: "الدراسات الإسلامية", name_en: "Islamic Studies Advanced", path: "arts", icon: "📗" },
   { id: "uuid-english_literature", name_ar: "الأدب الإنجليزي", name_en: "English Literature", path: "arts", icon: "📚" },
   { id: "uuid-french", name_ar: "اللغة الفرنسية", name_en: "French", path: "arts", icon: "🇫🇷" },
-  // Shared elective
-  { id: "uuid-arts_design", name_ar: "الفنون والتصميم", name_en: "Arts & Design", path: "common", icon: "🎨" },
+  { id: "uuid-family_science", name_ar: "العلوم الأسرية", name_en: "Family Science", path: "arts", icon: "🏠" },
+  { id: "uuid-arts_design", name_ar: "الفنون والتصميم", name_en: "Arts & Design", path: "arts", icon: "🎨" },
 ];
 
 const mockSelect = vi.fn().mockReturnValue({

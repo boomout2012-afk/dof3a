@@ -124,7 +124,7 @@ function AuthenticatedLayoutInner({
           </aside>
 
           {/* Main content — fills remaining space, scrolls internally */}
-          <main className="flex-1 min-w-0 overflow-y-auto order-1 pb-16 md:pb-0">
+          <main className="flex-1 min-w-0 overflow-y-auto order-1">
             {children}
           </main>
         </div>
