@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { GraduationCap, Loader2 } from "lucide-react";
+import { GraduationCap, Loader2, Mail } from "lucide-react";
 
 export default function SignupPage() {
   const [fullName, setFullName] = useState("");
@@ -12,7 +11,7 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
+  const [emailSent, setEmailSent] = useState(false);
   const supabase = createClient();
 
   async function handleSubmit(e: React.FormEvent) {
@@ -21,7 +20,48 @@ export default function SignupPage() {
     setLoading(true);
     const { error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: fullName } } });
     if (error) { setError(error.message); setLoading(false); return; }
-    router.push("/onboarding");
+    setLoading(false);
+    setEmailSent(true);
+  }
+
+  if (emailSent) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg geo-pattern px-4">
+        <div className="w-full max-w-md opacity-0 animate-fade-up">
+          <div className="text-center">
+            <div className="w-20 h-20 rounded-2xl bg-teal-500/10 flex items-center justify-center mx-auto mb-6">
+              <Mail className="h-10 w-10 text-teal-400" />
+            </div>
+            <h1 className="text-2xl font-display font-bold text-text-primary mb-3">
+              تحقق من بريدك الإلكتروني
+            </h1>
+            <p className="text-text-secondary mb-2">
+              أرسلنا رابط تأكيد إلى
+            </p>
+            <p className="text-sand-400 font-medium mb-6 dir-ltr" dir="ltr">
+              {email}
+            </p>
+            <div className="glass rounded-2xl p-6 text-right space-y-3">
+              <p className="text-sm text-text-secondary">
+                📩 افتح بريدك الإلكتروني واضغط على رابط التأكيد
+              </p>
+              <p className="text-sm text-text-secondary">
+                ⏳ الرابط صالح لمدة 24 ساعة
+              </p>
+              <p className="text-sm text-text-muted">
+                ما وصلك الإيميل؟ تحقق من مجلد الرسائل غير المرغوبة (Spam)
+              </p>
+            </div>
+            <Link
+              href="/auth/login"
+              className="inline-block mt-6 text-sand-400 hover:text-sand-300 font-medium text-sm"
+            >
+              العودة لتسجيل الدخول
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
