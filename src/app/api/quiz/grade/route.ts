@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { buildGradingPrompt } from "@/lib/rag/prompts";
+
+export const maxDuration = 60;
 import { getProvider } from "@/lib/ai";
 import { parseGradingResponse } from "@/lib/quiz-grading";
 import type { QuestionType } from "@/lib/quiz-types";

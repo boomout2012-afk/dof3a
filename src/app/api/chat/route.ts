@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { ragChatStream } from "@/lib/rag/chain";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+
+export const maxDuration = 60;
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function POST(req: NextRequest) {

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { retrieveRelevantChunks } from "@/lib/rag/retriever";
 import { buildStudyGuidePrompt } from "@/lib/rag/prompts";
+
+export const maxDuration = 60;
 import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 import { createServerSupabaseClient } from "@/lib/supabase/server";

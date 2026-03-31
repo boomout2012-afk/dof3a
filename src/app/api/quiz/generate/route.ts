@@ -3,6 +3,8 @@ import { retrieveRelevantChunks } from "@/lib/rag/retriever";
 import { buildQuizPrompt } from "@/lib/rag/prompts";
 import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
+
+export const maxDuration = 60;
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { resolveSubjectId } from "@/lib/subjects";
 import { getFormatsForSubject, type QuestionType } from "@/lib/quiz-types";

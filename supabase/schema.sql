@@ -418,7 +418,6 @@ insert into public.subjects (name_ar, name_en, path, icon) values
   ('اللغة العربية', 'Arabic Language', 'common', '📖'),
   ('اللغة الإنجليزية', 'English Language', 'common', '🔤'),
   ('التربية الإسلامية', 'Islamic Studies', 'common', '🕌'),
-  ('الفنون والتصميم', 'Arts & Design', 'common', '🎨'),
 
   -- Sciences path — mandatory
   ('الرياضيات المتخصصة', 'Mathematics', 'sciences', '📐'),
@@ -428,7 +427,6 @@ insert into public.subjects (name_ar, name_en, path, icon) values
   ('الأحياء', 'Biology', 'sciences', '🧬'),
   ('علوم الحاسوب', 'Computer Science', 'sciences', '💻'),
   ('العلوم الهندسية', 'Engineering', 'sciences', '🔧'),
-  ('العلوم الأسرية', 'Family Science', 'sciences', '🏠'),
 
   -- Arts path — mandatory
   ('الرياضيات الأساسية', 'Basic Mathematics', 'arts', '📐'),
@@ -437,4 +435,6 @@ insert into public.subjects (name_ar, name_en, path, icon) values
   -- Arts path — electives
   ('الدراسات الإسلامية', 'Islamic Studies Advanced', 'arts', '📗'),
   ('الأدب الإنجليزي', 'English Literature', 'arts', '📚'),
-  ('اللغة الفرنسية', 'French', 'arts', '🇫🇷');
+  ('اللغة الفرنسية', 'French', 'arts', '🇫🇷'),
+  ('العلوم الأسرية', 'Family Science', 'arts', '🏠'),
+  ('الفنون والتصميم', 'Arts & Design', 'arts', '🎨');
