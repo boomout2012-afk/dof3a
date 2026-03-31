@@ -129,8 +129,8 @@ describe("buildChatPrompt", () => {
   });
 
   describe("system prompt content", () => {
-    it("instructs the LLM to cite sources with page and chapter when available", () => {
-      expect(CHAT_SYSTEM_PROMPT).toContain("رقم المصدر");
+    it("instructs the LLM to cite sources with topic and page when available", () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain("اسم الموضوع");
       expect(CHAT_SYSTEM_PROMPT).toContain("صفحة");
       expect(CHAT_SYSTEM_PROMPT).toContain("فصل");
     });
