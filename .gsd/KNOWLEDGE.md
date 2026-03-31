@@ -80,3 +80,6 @@ Vercel Hobby plan blocks deployments when the git committer email doesn't match 
 
 ## K026 — Vercel serverless kills function after stream close — persist before controller.close()
 In a ReadableStream-based SSE route on Vercel, `controller.close()` signals the function is done and the runtime may kill it immediately. All Supabase writes (inserts, updates) MUST complete before `controller.close()` is called. The pattern: accumulate response text during streaming → run all DB operations → send a `{type: "persist", success}` SSE event → then `controller.close()`. This is the root cause of silent persistence failures in serverless streaming routes.
+
+## K027 — gemini-2.5-flash thinking model returns multi-part responses
+`generateText()` in `GeminiProvider` reads only `parts[0].text` from the Gemini response. With `gemini-2.5-flash` (a thinking model), `parts[0]` is often a thinking part with `thought: true` and the actual text is in `parts[1]` or later. For scripts needing reliable long-form generation, call the REST API directly and concatenate all non-thought parts: `parts.filter(p => !p.thought).map(p => p.text).join('')`.
