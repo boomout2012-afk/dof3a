@@ -7,6 +7,7 @@ import {
   getQuizFormatInstructions,
   ChunkWithMeta,
   CHAT_SYSTEM_PROMPT,
+  STUDY_GUIDE_PROMPT,
   SUBJECT_CURRICULUM_MAP,
 } from "../prompts";
 import type { QuestionType } from "@/lib/quiz-types";
@@ -231,6 +232,16 @@ describe("subject-aware prompts", () => {
       const result = buildStudyGuidePrompt(sampleTexts, "موضوع عام");
       expect(result).not.toContain("توجيهات خاصة بالمادة");
     });
+
+    it("contains gendered-address prohibition", () => {
+      expect(STUDY_GUIDE_PROMPT).toContain("ابني");
+      expect(STUDY_GUIDE_PROMPT).toContain("ابنتي");
+    });
+
+    it("contains density directive (no filler)", () => {
+      expect(STUDY_GUIDE_PROMPT).toContain("لا حشو");
+      expect(STUDY_GUIDE_PROMPT).toContain("مباشراً");
+    });
   });
 
   describe("buildGradingPrompt", () => {
@@ -251,6 +262,23 @@ describe("subject-aware prompts", () => {
     it("does NOT include subject addendum when subjectSlug is omitted", () => {
       const result = buildGradingPrompt(baseParams);
       expect(result).not.toContain("توجيهات التصحيح لهذه المادة");
+    });
+
+    it("contains score format instruction (الدرجة)", () => {
+      const result = buildGradingPrompt(baseParams);
+      expect(result).toContain("الدرجة:");
+    });
+
+    it("injects maxScore into the score instruction", () => {
+      const result = buildGradingPrompt({ ...baseParams, maxScore: 5 });
+      expect(result).toContain("الدرجة: N/5");
+    });
+
+    it("defaults to maxScore=2 when omitted (backward compat)", () => {
+      const result = buildGradingPrompt(baseParams);
+      expect(result).toContain("N/2");
+      // Should still be a valid prompt with question content
+      expect(result).toContain(baseParams.question);
     });
   });
 
