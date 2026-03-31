@@ -46,6 +46,7 @@ export async function POST(req: NextRequest) {
 
     // Persist to DB if authenticated
     let guideId: string | undefined;
+    let persistenceStatus: 'saved' | 'failed' | 'anonymous' = user ? 'failed' : 'anonymous';
     if (user) {
       try {
         const resolvedSubjectId = await resolveSubjectId(subjectId);
@@ -63,9 +64,15 @@ export async function POST(req: NextRequest) {
           .single();
 
         if (guideError) {
-          console.error("[guide/generate] Failed to save guide:", guideError.message);
+          console.error("[guide/generate] Failed to save guide:", {
+            userId: user.id,
+            resolvedSubjectId,
+            errorCode: guideError.code,
+            errorMessage: guideError.message,
+          });
         } else if (guide) {
           guideId = guide.id;
+          persistenceStatus = 'saved';
 
           // Log activity and update progress
           try {
@@ -102,16 +109,23 @@ export async function POST(req: NextRequest) {
               }
             }
           } catch (progressErr) {
-            console.error("[guide/generate] Progress tracking failed:", progressErr);
+            console.error("[guide/generate] Progress tracking failed:", {
+              userId: user.id,
+              resolvedSubjectId,
+              error: progressErr instanceof Error ? progressErr.message : String(progressErr),
+            });
           }
         }
       } catch (err) {
         // Persistence failure should not break guide generation
-        console.error("[guide/generate] DB persistence failed:", err);
+        console.error("[guide/generate] DB persistence failed:", {
+          userId: user.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
 
-    return NextResponse.json({ content, topic, guideId });
+    return NextResponse.json({ content, topic, guideId, persistenceStatus });
   } catch (error) {
     console.error("Guide generation error:", error);
     return NextResponse.json(

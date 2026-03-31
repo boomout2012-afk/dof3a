@@ -102,6 +102,7 @@ export async function POST(req: NextRequest) {
 
     // Persist to DB if authenticated
     let quizId: string | undefined;
+    let persistenceStatus: 'saved' | 'failed' | 'anonymous' = user ? 'failed' : 'anonymous';
     if (user) {
       try {
         const resolvedSubjectId = await resolveSubjectId(subjectId);
@@ -119,7 +120,12 @@ export async function POST(req: NextRequest) {
           .single();
 
         if (quizError) {
-          console.error("[quiz/generate] Failed to create quiz row:", quizError.message);
+          console.error("[quiz/generate] Failed to create quiz row:", {
+            userId: user.id,
+            resolvedSubjectId,
+            errorCode: quizError.code,
+            errorMessage: quizError.message,
+          });
         } else if (quiz) {
           quizId = quiz.id;
 
@@ -151,7 +157,12 @@ export async function POST(req: NextRequest) {
               .select("id, order_num");
 
             if (retryError) {
-              console.error("[quiz/generate] Retry insert also failed:", retryError.message);
+              console.error("[quiz/generate] Retry insert also failed:", {
+                userId: user.id,
+                quizId,
+                errorCode: retryError.code,
+                errorMessage: retryError.message,
+              });
             } else {
               insertedQuestions = retryData;
             }
@@ -160,6 +171,7 @@ export async function POST(req: NextRequest) {
           }
 
           if (insertedQuestions) {
+            persistenceStatus = 'saved';
             // Attach DB IDs to the questions array by matching order
             const idByOrder = new Map(insertedQuestions.map((q) => [q.order_num, q.id]));
             questions.forEach((q, idx) => {
@@ -169,11 +181,14 @@ export async function POST(req: NextRequest) {
         }
       } catch (err) {
         // Persistence failure should not break quiz generation
-        console.error("[quiz/generate] DB persistence failed:", err);
+        console.error("[quiz/generate] DB persistence failed:", {
+          userId: user.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
 
-    return NextResponse.json({ questions, quizId });
+    return NextResponse.json({ questions, quizId, persistenceStatus });
   } catch (error) {
     console.error("Quiz generation error:", error);
     return NextResponse.json(
