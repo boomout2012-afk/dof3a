@@ -38,13 +38,16 @@ function buildUserPrompt(
 }
 
 function formatSources(chunks: RetrievedChunk[]): RagResponse["sources"] {
-  return chunks.map((c) => ({
-    chunkId: c.id,
-    content: c.content.slice(0, 200) + (c.content.length > 200 ? "..." : ""),
-    chapter: c.chapter,
-    pageNumber: c.pageNumber,
-    similarity: c.similarity,
-  }));
+  // Only show citations with meaningful relevance — filter out noise
+  return chunks
+    .filter((c) => c.similarity >= 0.65)
+    .map((c) => ({
+      chunkId: c.id,
+      content: c.content.slice(0, 200) + (c.content.length > 200 ? "..." : ""),
+      chapter: c.chapter,
+      pageNumber: c.pageNumber,
+      similarity: c.similarity,
+    }));
 }
 
 export async function ragChatStream(

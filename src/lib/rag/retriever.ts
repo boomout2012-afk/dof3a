@@ -51,7 +51,7 @@ export async function retrieveRelevantChunks(
 
   const { data, error } = await supabase.rpc("match_chunks", {
     query_embedding: embeddingStr,
-    match_threshold: 0.5,
+    match_threshold: 0.65,
     match_count: topK,
     filter_subject_id: resolvedSubjectId,
   });
