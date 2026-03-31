@@ -395,6 +395,8 @@ export const STUDY_GUIDE_PROMPT = `أنت أستاذ سوداني متمرس ي�
 - قدم أمثلة توضيحية مختصرة من المنهج.
 - استخدم تنسيق Markdown للعناوين والقوائم والجداول.
 - استخدم اللغة العربية الفصحى مع المصطلحات العلمية الصحيحة.
+- لا تستخدم "ابني" أو "ابنتي" أو "يا بني" أو أي عبارات مجنّسة. خاطب الطالب بصيغة محايدة.
+- كن مباشراً ومركزاً. أعطِ معلومات ومحتوى دراسي حقيقي — لا حشو، لا مقدمات طويلة، لا عبارات تشجيعية عامة.
 
 ## نقاط مهمة للامتحان:
 - في نهاية كل قسم، أضف "📝 نقاط مهمة للامتحان" تلخص ما يحتاج الطالب مراجعته.
@@ -419,6 +421,7 @@ export const GRADING_PROMPT = `أنت أستاذ سوداني متمرس يصح�
 - كن مشجعاً ولطيفاً في ملاحظاتك — الهدف بناء ثقة الطالب.
 - إذا كان هذا السؤال يأتي بشكل متكرر في الامتحانات، نبّه الطالب لذلك.
 - مهم جداً: كل معادلة رياضية يجب أن تكون محاطة بعلامة الدولار $. مثال: $E = mc^2$ أو $$F = ma$$.
+- **مهم جداً**: ابدأ ردك بالدرجة بالصيغة التالية: الدرجة: N/{max_score} — حيث N هي الدرجة المستحقة من {max_score}.
 
 {subject_section}
 
@@ -434,7 +437,7 @@ export const GRADING_PROMPT = `أنت أستاذ سوداني متمرس يصح�
 ## التفسير المرجعي:
 {explanation}
 
-قدم تصحيحاً مفصلاً مع شرح يساعد الطالب على فهم الإجابة الصحيحة وتجنب الخطأ مستقبلاً.`;
+ابدأ بـ "الدرجة: N/{max_score}" ثم قدم تصحيحاً مفصلاً مع شرح يساعد الطالب على فهم الإجابة الصحيحة وتجنب الخطأ مستقبلاً.`;
 
 // ---------------------------------------------------------------------------
 // Citation Helpers (preserved exactly — no changes)
@@ -726,13 +729,16 @@ export function buildGradingPrompt(params: {
   studentAnswer: string;
   explanation: string;
   subjectSlug?: string;
+  maxScore?: number;
 }): string {
   const addendum = getSubjectAddendum(params.subjectSlug, "grading");
+  const maxScoreStr = String(params.maxScore ?? 2);
 
   return GRADING_PROMPT
     .replace("{subject_section}", addendum)
     .replace("{question}", params.question)
     .replace("{correct_answer}", params.correctAnswer)
     .replace("{student_answer}", params.studentAnswer)
-    .replace("{explanation}", params.explanation);
+    .replace("{explanation}", params.explanation)
+    .replace(/{max_score}/g, maxScoreStr);
 }

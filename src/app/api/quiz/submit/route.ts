@@ -5,6 +5,8 @@ import { getProvider } from "@/lib/ai";
 import { parseGradingResponse } from "@/lib/quiz-grading";
 import type { QuestionType } from "@/lib/quiz-types";
 
+export const maxDuration = 60;
+
 interface AnswerEntry {
   questionId: string;
   answer: string;
@@ -172,6 +174,7 @@ export async function POST(req: NextRequest) {
             studentAnswer,
             explanation: q.explanation ?? "",
             subjectSlug,
+            maxScore,
           });
 
           const response = await provider.generateText(prompt);

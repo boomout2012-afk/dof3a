@@ -87,6 +87,7 @@ export async function POST(req: NextRequest) {
         studentAnswer: q.studentAnswer,
         explanation: q.explanation ?? "",
         subjectSlug,
+        maxScore,
       });
 
       const response = await provider.generateText(prompt);
