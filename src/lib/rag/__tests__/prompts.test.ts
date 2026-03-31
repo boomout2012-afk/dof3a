@@ -9,6 +9,7 @@ import {
   CHAT_SYSTEM_PROMPT,
   SUBJECT_CURRICULUM_MAP,
 } from "../prompts";
+import type { QuestionType } from "@/lib/quiz-types";
 
 describe("buildChatPrompt", () => {
   describe("citation formatting with metadata", () => {
@@ -276,7 +277,7 @@ describe("buildQuizPrompt topic focus", () => {
       ["context"],
       5,
       "physics",
-      ["calculation"],
+      { calculation: 3, short_answer: 1, mcq: 1 } as Record<QuestionType, number>,
       "المجالات المغنطيسية"
     );
     expect(result).toContain(
@@ -286,12 +287,12 @@ describe("buildQuizPrompt topic focus", () => {
   });
 
   it("omits topic focus instruction when topic is undefined", () => {
-    const result = buildQuizPrompt(["context"], 5, "physics", ["calculation"]);
+    const result = buildQuizPrompt(["context"], 5, "physics", { calculation: 5 } as Record<QuestionType, number>);
     expect(result).not.toContain("تركيز الأسئلة");
   });
 
   it("omits topic focus instruction when topic is empty string", () => {
-    const result = buildQuizPrompt(["context"], 5, "physics", ["calculation"], "");
+    const result = buildQuizPrompt(["context"], 5, "physics", { calculation: 5 } as Record<QuestionType, number>, "");
     expect(result).not.toContain("تركيز الأسئلة");
   });
 
@@ -300,7 +301,7 @@ describe("buildQuizPrompt topic focus", () => {
       ["context"],
       5,
       "physics",
-      ["calculation"],
+      { calculation: 5 } as Record<QuestionType, number>,
       "   "
     );
     expect(result).not.toContain("تركيز الأسئلة");
@@ -312,54 +313,70 @@ describe("buildQuizPrompt topic focus", () => {
 // ---------------------------------------------------------------------------
 
 describe("getQuizFormatInstructions", () => {
-  it("returns MCQ schema for ['mcq']", () => {
-    const result = getQuizFormatInstructions(["mcq"]);
+  it("returns MCQ schema for { mcq: 5 }", () => {
+    const result = getQuizFormatInstructions({ mcq: 5 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "mcq"');
     expect(result).toContain('"options"');
     expect(result).toContain('"correctAnswer"');
+    expect(result).toContain("5");
     expect(result).not.toContain('"modelAnswer"');
   });
 
-  it("returns calculation schema for ['calculation']", () => {
-    const result = getQuizFormatInstructions(["calculation"]);
+  it("returns calculation schema for { calculation: 3 }", () => {
+    const result = getQuizFormatInstructions({ calculation: 3 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "calculation"');
     expect(result).toContain('"steps"');
     expect(result).toContain('"modelAnswer"');
+    expect(result).toContain("3");
     expect(result).not.toContain('"options"');
   });
 
-  it("returns short_answer schema for ['short_answer']", () => {
-    const result = getQuizFormatInstructions(["short_answer"]);
+  it("returns short_answer schema for { short_answer: 4 }", () => {
+    const result = getQuizFormatInstructions({ short_answer: 4 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "short_answer"');
     expect(result).toContain('"modelAnswer"');
+    expect(result).toContain("4");
     expect(result).not.toContain('"steps"');
     expect(result).not.toContain('"rubric"');
   });
 
-  it("returns essay schema for ['essay']", () => {
-    const result = getQuizFormatInstructions(["essay"]);
+  it("returns essay schema for { essay: 2 }", () => {
+    const result = getQuizFormatInstructions({ essay: 2 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "essay"');
     expect(result).toContain('"rubric"');
     expect(result).toContain('"modelAnswer"');
+    expect(result).toContain("2");
   });
 
-  it("includes both schemas when given ['short_answer', 'essay']", () => {
-    const result = getQuizFormatInstructions(["short_answer", "essay"]);
+  it("includes per-type counts for { short_answer: 3, essay: 2 }", () => {
+    const result = getQuizFormatInstructions({ short_answer: 3, essay: 2 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "short_answer"');
     expect(result).toContain('"type": "essay"');
     expect(result).toContain('"rubric"');
-    expect(result).toContain("نوّع بين الأنواع التالية");
+    expect(result).toContain("أنشئ الأسئلة بالتوزيع التالي");
+    expect(result).toContain("3");
+    expect(result).toContain("2");
   });
 
-  it("includes both schemas when given ['calculation', 'short_answer']", () => {
-    const result = getQuizFormatInstructions(["calculation", "short_answer"]);
+  it("includes per-type counts for { calculation: 2, short_answer: 1, mcq: 2 }", () => {
+    const result = getQuizFormatInstructions({ calculation: 2, short_answer: 1, mcq: 2 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "calculation"');
     expect(result).toContain('"type": "short_answer"');
+    expect(result).toContain('"type": "mcq"');
     expect(result).toContain('"steps"');
+    expect(result).toContain("أنشئ الأسئلة بالتوزيع التالي");
   });
 
-  it("falls back to MCQ for empty array", () => {
-    const result = getQuizFormatInstructions([]);
+  it("filters out types with count=0", () => {
+    const result = getQuizFormatInstructions({ mcq: 3, essay: 0 } as Record<QuestionType, number>);
+    expect(result).toContain('"type": "mcq"');
+    expect(result).not.toContain('"type": "essay"');
+    // Should be single-format mode since only mcq has count > 0
+    expect(result).toContain("3 أسئلة بنوع");
+  });
+
+  it("falls back to MCQ for empty counts map", () => {
+    const result = getQuizFormatInstructions({} as Record<QuestionType, number>);
     expect(result).toContain('"type": "mcq"');
     expect(result).toContain('"options"');
   });
@@ -368,21 +385,24 @@ describe("getQuizFormatInstructions", () => {
 describe("buildQuizPrompt format-aware", () => {
   const sampleTexts = ["محتوى تجريبي للاختبار"];
 
-  it("includes calculation JSON schema when formats=['calculation']", () => {
-    const result = buildQuizPrompt(sampleTexts, 5, "physics", ["calculation"]);
+  it("includes calculation JSON schema when formatCounts has only calculation", () => {
+    const result = buildQuizPrompt(sampleTexts, 5, "physics", { calculation: 5 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "calculation"');
     expect(result).toContain('"steps"');
     expect(result).not.toContain('"options"');
   });
 
-  it("includes both schemas when formats=['short_answer', 'essay']", () => {
-    const result = buildQuizPrompt(sampleTexts, 3, "arabic", ["short_answer", "essay"]);
+  it("includes both schemas with counts for multi-format", () => {
+    const result = buildQuizPrompt(sampleTexts, 5, "arabic", { short_answer: 3, essay: 2 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "short_answer"');
     expect(result).toContain('"type": "essay"');
     expect(result).toContain('"rubric"');
+    expect(result).toContain("أنشئ الأسئلة بالتوزيع التالي");
+    expect(result).toContain("3");
+    expect(result).toContain("2");
   });
 
-  it("defaults to MCQ-only instructions when formats is omitted (backward compat)", () => {
+  it("defaults to MCQ-only instructions when formatCounts is omitted (backward compat)", () => {
     const result = buildQuizPrompt(sampleTexts, 5);
     expect(result).toContain('"type": "mcq"');
     expect(result).toContain('"options"');
@@ -393,25 +413,26 @@ describe("buildQuizPrompt format-aware", () => {
     expect(result).not.toContain('"rubric"');
   });
 
-  it("subject with single format (math) produces only calculation instructions", () => {
-    const result = buildQuizPrompt(sampleTexts, 5, "math", ["calculation"]);
+  it("single format produces count-specific instruction without distribution header", () => {
+    const result = buildQuizPrompt(sampleTexts, 5, "math", { calculation: 5 } as Record<QuestionType, number>);
     expect(result).toContain('"type": "calculation"');
-    // Single-format prompt should NOT contain multi-format diversification instructions
-    expect(result).not.toContain("نوّع بين الأنواع التالية");
+    // Single-format prompt should NOT contain multi-format distribution header
+    expect(result).not.toContain("أنشئ الأسئلة بالتوزيع التالي");
+    expect(result).toContain("5 أسئلة بنوع");
   });
 
   it("includes the count in the prompt", () => {
-    const result = buildQuizPrompt(sampleTexts, 7, "physics", ["calculation"]);
+    const result = buildQuizPrompt(sampleTexts, 7, "physics", { calculation: 5, mcq: 2 } as Record<QuestionType, number>);
     expect(result).toContain("7");
   });
 
   it("includes subject addendum when subjectSlug is provided", () => {
-    const result = buildQuizPrompt(sampleTexts, 5, "physics", ["calculation"]);
+    const result = buildQuizPrompt(sampleTexts, 5, "physics", { calculation: 5 } as Record<QuestionType, number>);
     expect(result).toContain("توجيهات خاصة بنمط أسئلة هذه المادة");
   });
 
   it("injects format instructions into the {format_instructions} placeholder", () => {
-    const result = buildQuizPrompt(sampleTexts, 5, undefined, ["essay"]);
+    const result = buildQuizPrompt(sampleTexts, 5, undefined, { essay: 5 } as Record<QuestionType, number>);
     // Should NOT contain the raw placeholder
     expect(result).not.toContain("{format_instructions}");
     // Should contain the essay schema

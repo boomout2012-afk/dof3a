@@ -587,30 +587,41 @@ const FORMAT_LABEL: Record<QuestionType, string> = {
 };
 
 /**
- * Returns the JSON schema instructions for the requested question formats.
- * When multiple formats are provided, instructions for each are included.
+ * Returns the JSON schema instructions with explicit per-type count instructions.
+ * Accepts a map from question type to count (e.g. `{ mcq: 2, calculation: 2, short_answer: 1 }`).
  * Used to fill the `{format_instructions}` placeholder in QUIZ_GENERATION_PROMPT.
  */
-export function getQuizFormatInstructions(formats: QuestionType[]): string {
-  if (formats.length === 0) return getQuizFormatInstructions(["mcq"]);
+export function getQuizFormatInstructions(formatCounts: Record<QuestionType, number>): string {
+  const types = (Object.keys(formatCounts) as QuestionType[]).filter(
+    (t) => formatCounts[t] > 0
+  );
 
-  if (formats.length === 1) {
-    const fmt = formats[0];
-    return `أنشئ كل الأسئلة بنوع "${fmt}" (${FORMAT_LABEL[fmt]}).
+  if (types.length === 0) return getQuizFormatInstructions({ mcq: 5 } as Record<QuestionType, number>);
+
+  if (types.length === 1) {
+    const fmt = types[0];
+    const count = formatCounts[fmt];
+    return `أنشئ ${count} أسئلة بنوع "${fmt}" (${FORMAT_LABEL[fmt]}).
 
 الشكل المطلوب لكل سؤال:
 ${FORMAT_SCHEMA[fmt]}`;
   }
 
-  // Multiple formats
-  const sections = formats.map((fmt) =>
-    `### نوع "${fmt}" (${FORMAT_LABEL[fmt]}):
+  // Multiple formats — produce per-type count instruction lines
+  const countLines = types.map(
+    (fmt) => `- ${formatCounts[fmt]} ${formatCounts[fmt] === 1 ? "سؤال" : "أسئلة"} ${FORMAT_LABEL[fmt]} (${fmt})`
+  );
+
+  const schemaBlocks = types.map(
+    (fmt) =>
+      `### نوع "${fmt}" (${FORMAT_LABEL[fmt]}):
 ${FORMAT_SCHEMA[fmt]}`
   );
 
-  return `نوّع بين الأنواع التالية حسب طبيعة المادة:
+  return `أنشئ الأسئلة بالتوزيع التالي:
+${countLines.join("\n")}
 
-${sections.join("\n\n")}
+${schemaBlocks.join("\n\n")}
 
 مهم: كل سؤال يجب أن يحتوي على حقل "type" يحدد نوعه.`;
 }
@@ -647,20 +658,20 @@ export function buildChatPrompt(
 
 /**
  * Build the quiz generation prompt with context, question count, and optional subject.
- * When `formats` are provided, injects format-specific JSON schema instructions.
- * When omitted, defaults to MCQ format for backward compatibility.
+ * When `formatCounts` are provided, injects per-type count instructions.
+ * When omitted, defaults to all-MCQ format for backward compatibility.
  */
 export function buildQuizPrompt(
   contextChunks: string[],
   count: number,
   subjectSlug?: string,
-  formats?: QuestionType[],
+  formatCounts?: Record<QuestionType, number>,
   topic?: string
 ): string {
   const context = contextChunks.join("\n\n---\n\n");
   const addendum = getSubjectAddendum(subjectSlug, "quiz");
-  const effectiveFormats = formats ?? ["mcq"];
-  const formatInstructions = getQuizFormatInstructions(effectiveFormats);
+  const effectiveFormatCounts = formatCounts ?? ({ mcq: count } as Record<QuestionType, number>);
+  const formatInstructions = getQuizFormatInstructions(effectiveFormatCounts);
 
   let prompt = QUIZ_GENERATION_PROMPT
     .replace("{subject_section}", addendum)

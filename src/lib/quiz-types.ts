@@ -75,12 +75,65 @@ export const SUBJECT_FORMAT_MAP: Record<string, SubjectFormatConfig> = {
 /**
  * Returns the ordered list of question formats for a subject.
  * Falls back to `['mcq']` for unknown subjects (safe default).
+ * MCQ is always included — appended if the config doesn't already specify it.
  */
 export function getFormatsForSubject(slug: string): QuestionType[] {
   const config = SUBJECT_FORMAT_MAP[slug];
   if (!config) return ["mcq"];
-  if (config.secondary) return [config.primary, config.secondary];
-  return [config.primary];
+  const result: QuestionType[] = config.secondary
+    ? [config.primary, config.secondary]
+    : [config.primary];
+  if (!result.includes("mcq")) {
+    result.push("mcq");
+  }
+  return result;
+}
+
+/**
+ * Splits a total question count into per-type counts with ≥30% MCQ.
+ * Non-MCQ formats are split according to the subject's `mixRatio` config.
+ * Returns a map from question type to count.
+ */
+export function calculateFormatCounts(
+  slug: string,
+  totalCount: number
+): Record<QuestionType, number> {
+  if (totalCount <= 0) return { mcq: 0 } as Record<QuestionType, number>;
+
+  const formats = getFormatsForSubject(slug);
+
+  // Single format (shouldn't happen after MCQ injection, but safety)
+  if (formats.length === 1) {
+    return { [formats[0]]: totalCount } as Record<QuestionType, number>;
+  }
+
+  const mcqCount = Math.max(1, Math.round(totalCount * 0.3));
+  const remaining = totalCount - mcqCount;
+  const nonMcqFormats = formats.filter((f) => f !== "mcq");
+
+  if (nonMcqFormats.length === 0) {
+    // All formats are MCQ (shouldn't happen)
+    return { mcq: totalCount } as Record<QuestionType, number>;
+  }
+
+  if (nonMcqFormats.length === 1) {
+    return {
+      mcq: mcqCount,
+      [nonMcqFormats[0]]: remaining,
+    } as Record<QuestionType, number>;
+  }
+
+  // Two non-MCQ formats: split remaining using mixRatio
+  const config = SUBJECT_FORMAT_MAP[slug];
+  const [a, b] = config?.mixRatio || [3, 2];
+  const firstCount = Math.round(remaining * a / (a + b));
+  const secondCount = remaining - firstCount;
+
+  return {
+    mcq: mcqCount,
+    [nonMcqFormats[0]]: firstCount,
+    [nonMcqFormats[1]]: secondCount,
+  } as Record<QuestionType, number>;
 }
 
 // ---------------------------------------------------------------------------

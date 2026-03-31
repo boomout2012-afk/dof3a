@@ -7,7 +7,7 @@ import { SUBJECTS } from "@/lib/constants";
 export const maxDuration = 60;
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { resolveSubjectId } from "@/lib/subjects";
-import { getFormatsForSubject, type QuestionType } from "@/lib/quiz-types";
+import { calculateFormatCounts, type QuestionType } from "@/lib/quiz-types";
 
 /** Default max_score by question type for non-MCQ questions. */
 const DEFAULT_MAX_SCORE: Record<QuestionType, number> = {
@@ -34,9 +34,9 @@ export async function POST(req: NextRequest) {
   } = await supabase.auth.getUser();
 
   try {
-    // Determine question formats for this subject
+    // Determine per-type question counts for this subject (≥30% MCQ)
     // subjectId is the app slug (e.g. "physics", "arabic")
-    const formats = getFormatsForSubject(subjectId);
+    const formatCounts = calculateFormatCounts(subjectId, count);
 
     // Try to retrieve relevant content
     let contextTexts: string[] = [];
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
       ];
     }
 
-    const prompt = buildQuizPrompt(contextTexts, count, subjectId, formats, chapter || undefined);
+    const prompt = buildQuizPrompt(contextTexts, count, subjectId, formatCounts, chapter || undefined);
     const response = await getProvider().generateText(prompt);
 
     // Parse JSON array from response — handle markdown fences

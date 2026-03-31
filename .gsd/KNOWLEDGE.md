@@ -77,3 +77,6 @@ Sciences students see physics/biology/chemistry/math suggestions. Arts students 
 
 ## K025 — Git author email must match GitHub account email
 Vercel Hobby plan blocks deployments when the git committer email doesn't match the GitHub account. For this project: git config user.email must be `boomout2012@gmail.com` (GitHub account email), not the Supabase login email.
+
+## K026 — Vercel serverless kills function after stream close — persist before controller.close()
+In a ReadableStream-based SSE route on Vercel, `controller.close()` signals the function is done and the runtime may kill it immediately. All Supabase writes (inserts, updates) MUST complete before `controller.close()` is called. The pattern: accumulate response text during streaming → run all DB operations → send a `{type: "persist", success}` SSE event → then `controller.close()`. This is the root cause of silent persistence failures in serverless streaming routes.
