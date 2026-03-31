@@ -113,7 +113,11 @@ export async function retryWithBackoff<T>(
 
 /**
  * Parse a quiz JSON array from Gemini's response text.
- * Handles markdown code fences (```json ... ```) and plain JSON arrays.
+ * Handles:
+ * - Markdown code fences (```json ... ```)
+ * - Invalid JSON escape sequences from LaTeX (\sin, \alpha, \pi → \\sin, \\alpha, \\pi)
+ * - Literal newlines inside JSON string values (K011)
+ * - Object-wrapped arrays ({ "questions": [...] })
  */
 export function parseQuizJSON(text: string): GeneratedQuestion[] {
   // Strip markdown code fences if present
@@ -123,9 +127,13 @@ export function parseQuizJSON(text: string): GeneratedQuestion[] {
     cleaned = fenceMatch[1].trim();
   }
 
-  // Sanitize newlines inside JSON string values (K011)
+  // Fix invalid JSON escape sequences from LaTeX (e.g., \sin → \\sin, \alpha → \\alpha)
+  // Valid JSON escapes after \: " \ / b f n r t u — everything else is invalid.
+  // We double-escape any \ NOT followed by a valid JSON escape character.
+  cleaned = cleaned.replace(/\\(?!["\\/bfnrtu])/g, "\\\\");
+
+  // Sanitize literal newlines inside JSON string values (K011)
   cleaned = cleaned.replace(/\n/g, (match, offset: number) => {
-    // Count unescaped quotes before this position to determine if we're inside a string
     const before = cleaned.slice(0, offset);
     let inString = false;
     for (let i = 0; i < before.length; i++) {
@@ -137,6 +145,16 @@ export function parseQuizJSON(text: string): GeneratedQuestion[] {
   });
 
   const parsed = JSON.parse(cleaned);
+
+  // Handle object-wrapped arrays (Gemini sometimes returns { "questions": [...] })
+  if (!Array.isArray(parsed) && typeof parsed === "object" && parsed !== null) {
+    const keys = Object.keys(parsed);
+    const arrayKey = keys.find((k) => Array.isArray(parsed[k]));
+    if (arrayKey) {
+      return parsed[arrayKey] as GeneratedQuestion[];
+    }
+    throw new Error("Expected JSON array of questions, got object without array field");
+  }
 
   if (!Array.isArray(parsed)) {
     throw new Error("Expected JSON array of questions");

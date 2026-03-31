@@ -15,7 +15,7 @@ export default defineConfig({
     globals: false,
     environment: "node",
     include: ["src/__tests__/integration/**/*.test.ts"],
-    testTimeout: 120_000,
+    testTimeout: 180_000,
     hookTimeout: 30_000,
     pool: "forks",
   },
