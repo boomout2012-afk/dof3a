@@ -1,0 +1,22 @@
+import { defineConfig } from "vitest/config";
+import path from "path";
+import dotenv from "dotenv";
+
+// Load .env.local for integration tests (Supabase + Gemini keys)
+dotenv.config({ path: path.resolve(__dirname, ".env.local") });
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+    },
+  },
+  test: {
+    globals: false,
+    environment: "node",
+    include: ["src/__tests__/integration/**/*.test.ts"],
+    testTimeout: 120_000,
+    hookTimeout: 30_000,
+    pool: "forks",
+  },
+});
