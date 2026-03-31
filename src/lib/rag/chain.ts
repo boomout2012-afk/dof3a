@@ -38,9 +38,12 @@ function buildUserPrompt(
 }
 
 function formatSources(chunks: RetrievedChunk[]): RagResponse["sources"] {
-  // Only show citations with meaningful relevance — filter out noise
+  if (chunks.length === 0) return [];
+
+  // Show citations from the top-scoring chunk's subject only — filters cross-subject noise
+  const topSubject = chunks[0].subjectId;
   return chunks
-    .filter((c) => c.similarity >= 0.65)
+    .filter((c) => c.subjectId === topSubject)
     .map((c) => ({
       chunkId: c.id,
       content: c.content.slice(0, 200) + (c.content.length > 200 ? "..." : ""),
