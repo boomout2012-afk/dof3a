@@ -18,7 +18,7 @@ describe("buildChatPrompt", () => {
         { content: "محتوى الفقرة الأولى", chapter: "الفصل الثالث", pageNumber: 45 },
       ];
       const result = buildChatPrompt(chunks);
-      expect(result).toContain("[مصدر 1 | الفصل: الفصل الثالث | صفحة: 45]");
+      expect(result).toContain("[الفصل الثالث — صفحة 45]");
       expect(result).toContain("محتوى الفقرة الأولى");
     });
 
@@ -27,8 +27,8 @@ describe("buildChatPrompt", () => {
         { content: "محتوى بدون صفحة", chapter: "الباب الأول", pageNumber: null },
       ];
       const result = buildChatPrompt(chunks);
-      expect(result).toContain("[مصدر 1 | الفصل: الباب الأول]");
-      expect(result).not.toContain("صفحة:");
+      expect(result).toContain("[الباب الأول]");
+      // Label should not include a page indicator — verified by the exact label match above
     });
 
     it("includes only page when chapter is null", () => {
@@ -36,8 +36,7 @@ describe("buildChatPrompt", () => {
         { content: "محتوى بدون فصل", chapter: null, pageNumber: 12 },
       ];
       const result = buildChatPrompt(chunks);
-      expect(result).toContain("[مصدر 1 | صفحة: 12]");
-      expect(result).not.toContain("الفصل:");
+      expect(result).toContain("[صفحة 12]");
     });
 
     it("shows only source number when both chapter and page are null", () => {
@@ -71,9 +70,9 @@ describe("buildChatPrompt", () => {
       ];
       const result = buildChatPrompt(chunks);
 
-      expect(result).toContain("[مصدر 1 | الفصل: الوحدة الثانية | صفحة: 10]");
-      expect(result).toContain("[مصدر 2 | صفحة: 25]");
-      expect(result).toContain("[مصدر 3 | الفصل: الفصل الخامس]");
+      expect(result).toContain("[الوحدة الثانية — صفحة 10]");
+      expect(result).toContain("[صفحة 25]");
+      expect(result).toContain("[الفصل الخامس]");
       expect(result).toContain("[مصدر 4]");
 
       expect(result).toContain("نص أول");
@@ -112,7 +111,7 @@ describe("buildChatPrompt", () => {
         "نص عادي",
       ];
       const result = buildChatPrompt(chunks);
-      expect(result).toContain("[مصدر 1 | الفصل: الفصل الأول | صفحة: 5]");
+      expect(result).toContain("[الفصل الأول — صفحة 5]");
       expect(result).toContain("[مصدر 2]");
       expect(result).toContain("نص عادي");
     });
@@ -130,14 +129,18 @@ describe("buildChatPrompt", () => {
   });
 
   describe("system prompt content", () => {
-    it("instructs the LLM to cite sources with topic and page when available", () => {
-      expect(CHAT_SYSTEM_PROMPT).toContain("اسم الموضوع");
+    it("instructs the LLM to cite using source tag labels", () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain("نفس التسمية الموجودة في علامات المصدر");
       expect(CHAT_SYSTEM_PROMPT).toContain("صفحة");
       expect(CHAT_SYSTEM_PROMPT).toContain("فصل");
     });
 
     it("instructs the LLM not to invent page or chapter numbers", () => {
       expect(CHAT_SYSTEM_PROMPT).toContain("لا تخترع أرقام صفحات أو فصول");
+    });
+
+    it("includes anti-hallucination reinforcement for citation labels", () => {
+      expect(CHAT_SYSTEM_PROMPT).toContain("لا تخترع أسماء فصول أو أرقام صفحات غير موجودة في علامات المصدر");
     });
   });
 
@@ -147,7 +150,7 @@ describe("buildChatPrompt", () => {
         { content: "مقدمة", chapter: null, pageNumber: 0 },
       ];
       const result = buildChatPrompt(chunks);
-      expect(result).toContain("[مصدر 1 | صفحة: 0]");
+      expect(result).toContain("[صفحة 0]");
     });
 
     it("handles empty string chapter as falsy (omits it)", () => {
@@ -156,8 +159,7 @@ describe("buildChatPrompt", () => {
       ];
       const result = buildChatPrompt(chunks);
       // Empty string chapter should be omitted
-      expect(result).toContain("[مصدر 1 | صفحة: 10]");
-      expect(result).not.toContain("الفصل:");
+      expect(result).toContain("[صفحة 10]");
     });
 
     it("handles very long chapter names", () => {
@@ -166,7 +168,7 @@ describe("buildChatPrompt", () => {
         { content: "محتوى", chapter: longChapter, pageNumber: 1 },
       ];
       const result = buildChatPrompt(chunks);
-      expect(result).toContain(`الفصل: ${longChapter}`);
+      expect(result).toContain(longChapter);
     });
   });
 });
