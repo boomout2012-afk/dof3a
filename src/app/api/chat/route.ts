@@ -97,42 +97,73 @@ export async function POST(req: NextRequest) {
         controller.enqueue(
           encoder.encode(`data: ${JSON.stringify({ type: "done" })}\n\n`)
         );
-        controller.close();
 
-        // --- Persist messages after stream closes ---
+        // --- Persist messages BEFORE closing the stream ---
+        // On Vercel serverless, the function is killed after controller.close(),
+        // so all DB writes must complete before we close.
+        let persistSuccess = false;
         if (user && activeSessionId && fullResponseText) {
           try {
             // Insert user message
-            await supabase.from("chat_messages").insert({
+            const { error: userMsgError } = await supabase.from("chat_messages").insert({
               session_id: activeSessionId,
               role: "user",
               content: message,
               sources: [],
             });
 
+            if (userMsgError) {
+              console.error(
+                `[chat] persist user-msg failed | user=${user.id} session=${activeSessionId} code=${userMsgError.code} msg=${userMsgError.message}`
+              );
+            }
+
             // Insert assistant response with sources
-            await supabase.from("chat_messages").insert({
+            const { error: assistantMsgError } = await supabase.from("chat_messages").insert({
               session_id: activeSessionId,
               role: "assistant",
               content: fullResponseText,
               sources: sources ?? [],
             });
 
+            if (assistantMsgError) {
+              console.error(
+                `[chat] persist assistant-msg failed | user=${user.id} session=${activeSessionId} code=${assistantMsgError.code} msg=${assistantMsgError.message}`
+              );
+            }
+
             // Touch session updated_at
-            await supabase
+            const { error: sessionUpdateError } = await supabase
               .from("chat_sessions")
               .update({ updated_at: new Date().toISOString() })
               .eq("id", activeSessionId);
+
+            if (sessionUpdateError) {
+              console.warn(
+                `[chat] session timestamp update failed | user=${user.id} session=${activeSessionId} code=${sessionUpdateError.code} msg=${sessionUpdateError.message}`
+              );
+            }
+
+            persistSuccess = !userMsgError && !assistantMsgError;
           } catch (persistError) {
-            // Log but don't break — the user already received the response
+            const errMsg = persistError instanceof Error ? persistError.message : String(persistError);
             console.error(
-              "[chat] Failed to persist messages for session",
-              activeSessionId,
-              ":",
-              persistError
+              `[chat] persist threw | user=${user.id} session=${activeSessionId} error=${errMsg}`
             );
           }
+        } else {
+          // No persistence needed (anon user or empty response) — treat as success
+          persistSuccess = true;
         }
+
+        // Notify client of persistence outcome before closing
+        controller.enqueue(
+          encoder.encode(
+            `data: ${JSON.stringify({ type: "persist", success: persistSuccess })}\n\n`
+          )
+        );
+
+        controller.close();
       },
     });
 
@@ -144,7 +175,10 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Chat error:", error);
+    const errMsg = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[chat] stream error | user=${user?.id ?? "anon"} session=${activeSessionId ?? "none"} error=${errMsg}`
+    );
     return new Response(
       JSON.stringify({ error: "Failed to generate response" }),
       { status: 500 }

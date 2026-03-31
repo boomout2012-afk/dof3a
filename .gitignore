@@ -62,3 +62,6 @@ vendor/
 coverage/
 .cache/
 tmp/
+
+# MCP config (contains secrets)
+.mcp.json

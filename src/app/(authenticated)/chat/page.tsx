@@ -92,6 +92,8 @@ export default function ChatPage() {
 
               if (data.type === "session" && data.sessionId) {
                 setSessionId(data.sessionId);
+                // Update URL so a hard refresh loads the [sessionId] page with messages from DB
+                window.history.replaceState(null, '', `/chat/${data.sessionId}`);
               } else if (data.type === "sources" && data.sources) {
                 currentSources = data.sources;
                 setPendingSources(data.sources);
