@@ -52,7 +52,7 @@ export default function LandingPage() {
         </div>
 
         {/* Interactive demo */}
-        <div className="max-w-2xl mx-auto px-5 pb-20 opacity-0 animate-fade-up stagger-3">
+        <div className="max-w-2xl mx-auto px-5 pb-20">
           <div className="relative group">
             <div className="absolute -inset-px rounded-2xl bg-gradient-to-b from-primary-500/20 to-accent-500/10 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
             <div className="relative rounded-2xl border border-border bg-bg-card overflow-hidden shadow-xl shadow-primary-500/5">
@@ -237,19 +237,19 @@ function FeatureSection({ label, heading, description, gradient, visual, reverse
 /* Demo: Chat */
 function DemoChatContent() {
   return (
-    <div className="p-5 space-y-3.5" dir="ltr">
-      {/* User message */}
-      <div className="flex justify-end">
-        <div className="bg-gradient-to-l from-primary-500 to-primary-600 text-white px-4 py-2.5 rounded-2xl rounded-br-sm text-sm max-w-[70%] text-right shadow-lg shadow-primary-500/20">
+    <div className="p-5 space-y-3.5">
+      {/* User message — aligned left in RTL */}
+      <div className="flex justify-start">
+        <div className="bg-gradient-to-r from-primary-500 to-primary-600 text-white px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm max-w-[70%] text-right shadow-lg shadow-primary-500/20">
           اشرح لي قانون نيوتن الثاني
         </div>
       </div>
-      {/* AI response */}
-      <div className="flex justify-start">
-        <div className="bg-bg-raised/80 backdrop-blur-sm border border-border/60 px-4 py-3.5 rounded-2xl rounded-bl-sm text-sm max-w-[85%] text-right space-y-3">
+      {/* AI response — aligned right in RTL */}
+      <div className="flex justify-end">
+        <div className="bg-bg-raised/80 backdrop-blur-sm border border-border/60 px-4 py-3.5 rounded-2xl rounded-br-sm text-sm max-w-[85%] text-right space-y-3">
           <p className="text-text-primary font-semibold">قانون نيوتن الثاني بيقول إن:</p>
           <div className="rounded-xl bg-gradient-to-br from-primary-500/10 to-accent-500/10 border border-primary-500/20 p-4 text-center">
-            <p className="text-2xl font-black bg-gradient-to-l from-primary-400 to-accent-400 bg-clip-text text-transparent tracking-wide">F = m × a</p>
+            <p className="text-2xl font-black bg-gradient-to-l from-primary-400 to-accent-400 bg-clip-text text-transparent tracking-wide" dir="ltr">F = m × a</p>
             <p className="text-text-muted text-[11px] mt-2">القوة (نيوتن) = الكتلة (كجم) × التسارع (م/ث²)</p>
           </div>
           <p className="text-text-secondary text-xs leading-relaxed">يعني كل ما الكتلة زادت، محتاج قوة أكبر عشان تحرك الجسم بنفس التسارع.</p>
