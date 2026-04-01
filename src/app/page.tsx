@@ -237,16 +237,20 @@ function FeatureSection({ label, heading, description, gradient, visual, reverse
 /* Demo: Chat */
 function DemoChatContent() {
   return (
-    <div className="p-4 space-y-3" dir="ltr">
+    <div className="p-5 space-y-3.5" dir="ltr">
+      {/* User message */}
       <div className="flex justify-end">
-        <div className="bg-primary-500 text-white px-3.5 py-2 rounded-2xl rounded-br-md text-sm max-w-[75%] text-right">اشرح لي قانون نيوتن الثاني</div>
+        <div className="bg-gradient-to-l from-primary-500 to-primary-600 text-white px-4 py-2.5 rounded-2xl rounded-br-sm text-sm max-w-[70%] text-right shadow-lg shadow-primary-500/20">
+          اشرح لي قانون نيوتن الثاني
+        </div>
       </div>
+      {/* AI response */}
       <div className="flex justify-start">
-        <div className="bg-bg-raised border border-border px-4 py-3 rounded-2xl rounded-bl-md text-sm max-w-[85%] text-right space-y-2.5">
-          <p className="text-text-primary font-medium text-sm">قانون نيوتن الثاني بيقول إن:</p>
-          <div className="rounded-lg bg-bg-card border border-border p-3 text-center">
-            <p className="text-xl font-black bg-gradient-to-l from-primary-400 to-accent-400 bg-clip-text text-transparent">F = m × a</p>
-            <p className="text-text-muted text-[10px] mt-1.5">القوة (نيوتن) = الكتلة (كجم) × التسارع (م/ث²)</p>
+        <div className="bg-bg-raised/80 backdrop-blur-sm border border-border/60 px-4 py-3.5 rounded-2xl rounded-bl-sm text-sm max-w-[85%] text-right space-y-3">
+          <p className="text-text-primary font-semibold">قانون نيوتن الثاني بيقول إن:</p>
+          <div className="rounded-xl bg-gradient-to-br from-primary-500/10 to-accent-500/10 border border-primary-500/20 p-4 text-center">
+            <p className="text-2xl font-black bg-gradient-to-l from-primary-400 to-accent-400 bg-clip-text text-transparent tracking-wide">F = m × a</p>
+            <p className="text-text-muted text-[11px] mt-2">القوة (نيوتن) = الكتلة (كجم) × التسارع (م/ث²)</p>
           </div>
           <p className="text-text-secondary text-xs leading-relaxed">يعني كل ما الكتلة زادت، محتاج قوة أكبر عشان تحرك الجسم بنفس التسارع.</p>
         </div>
@@ -260,13 +264,13 @@ function DemoQuizContent() {
   const [selected, setSelected] = useState<string | null>(null);
   const correct = "C";
   return (
-    <div className="p-4 space-y-3 text-right">
+    <div className="p-5 space-y-4 text-right">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] text-text-muted">سؤال ١ من ٥</span>
-        <span className="text-[10px] font-bold text-primary-400">فيزياء</span>
+        <span className="text-xs text-text-muted bg-bg-raised px-2.5 py-1 rounded-full">سؤال ١ من ٥</span>
+        <span className="text-xs font-bold text-primary-400 bg-primary-500/10 px-2.5 py-1 rounded-full">⚡ فيزياء</span>
       </div>
-      <p className="text-text-primary font-bold text-sm leading-relaxed">وحدة قياس القوة في النظام الدولي هي:</p>
-      <div className="space-y-2">
+      <p className="text-text-primary font-bold text-[15px] leading-relaxed">وحدة قياس القوة في النظام الدولي هي:</p>
+      <div className="space-y-2.5">
         {[
           { key: "A", text: "الجول" },
           { key: "B", text: "الواط" },
@@ -276,24 +280,34 @@ function DemoQuizContent() {
           const isSelected = selected === opt.key;
           const isCorrect = opt.key === correct;
           const showResult = selected !== null;
-          let cls = "w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-sm transition-all cursor-pointer ";
-          if (showResult && isCorrect) cls += "border-success/50 bg-success/10 text-success";
-          else if (showResult && isSelected && !isCorrect) cls += "border-error/50 bg-error/10 text-error";
-          else if (!showResult) cls += "border-border hover:border-primary-500/30 hover:bg-primary-500/5 text-text-secondary";
-          else cls += "border-border text-text-muted opacity-50";
+          let cls = "w-full flex items-center gap-3 px-4 py-3 rounded-xl border-2 text-sm transition-all ";
+          if (showResult && isCorrect) cls += "border-green-500/60 bg-green-500/15 text-green-400";
+          else if (showResult && isSelected && !isCorrect) cls += "border-red-400/50 bg-red-500/10 text-red-400";
+          else if (!showResult) cls += "border-border hover:border-primary-500/40 hover:bg-primary-500/5 text-text-primary cursor-pointer";
+          else cls += "border-transparent bg-bg-raised/50 text-text-muted";
           return (
             <button key={opt.key} onClick={() => !selected && setSelected(opt.key)} disabled={selected !== null} className={cls}>
-              <span className={`w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0 ${showResult && isCorrect ? "bg-success/20" : showResult && isSelected && !isCorrect ? "bg-error/20" : "bg-bg-raised"}`}>
-                {showResult && isCorrect ? <Check className="h-3 w-3" /> : opt.key}
+              <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${
+                showResult && isCorrect ? "bg-green-500/25 text-green-400" :
+                showResult && isSelected && !isCorrect ? "bg-red-500/20 text-red-400" :
+                "bg-bg-raised text-text-secondary"
+              }`}>
+                {showResult && isCorrect ? <Check className="h-3.5 w-3.5" /> : opt.key}
               </span>
-              <span className="font-medium text-sm">{opt.text}</span>
+              <span className="font-semibold">{opt.text}</span>
             </button>
           );
         })}
       </div>
       {selected && (
-        <div className={`p-3 rounded-lg border text-xs leading-relaxed ${selected === correct ? "border-success/30 bg-success/5 text-success" : "border-error/30 bg-error/5 text-text-secondary"}`}>
-          {selected === correct ? "✅ إجابة صحيحة! النيوتن هو وحدة قياس القوة." : "❌ الإجابة الصحيحة هي النيوتن — وحدة القوة في النظام الدولي."}
+        <div className={`p-3.5 rounded-xl text-xs leading-relaxed font-medium ${
+          selected === correct
+            ? "bg-green-500/10 border border-green-500/30 text-green-400"
+            : "bg-red-500/10 border border-red-400/30 text-red-400"
+        }`}>
+          {selected === correct
+            ? "✅ إجابة صحيحة! النيوتن هو وحدة قياس القوة."
+            : "❌ الإجابة الصحيحة هي النيوتن — وحدة القوة في النظام الدولي."}
         </div>
       )}
     </div>
@@ -302,27 +316,34 @@ function DemoQuizContent() {
 
 /* Demo: Summary */
 function DemoSummaryContent() {
+  const reactions = [
+    { title: "تفاعل الاتحاد (التكوين)", formula: "A + B → AB", example: "تكوين الماء من الهيدروجين والأكسجين", color: "from-primary-500/15 to-primary-500/5", accent: "text-primary-400", border: "border-primary-500/20" },
+    { title: "تفاعل التحلل (التفكك)", formula: "AB → A + B", example: "تحلل كربونات الكالسيوم بالحرارة", color: "from-accent-500/15 to-accent-500/5", accent: "text-accent-400", border: "border-accent-500/20" },
+    { title: "تفاعل الإحلال البسيط", formula: "A + BC → AC + B", example: "تفاعل الزنك مع حمض الهيدروكلوريك", color: "from-primary-400/15 to-accent-400/5", accent: "text-primary-300", border: "border-primary-400/20" },
+  ];
+
   return (
-    <div className="p-4 text-right space-y-3">
+    <div className="p-5 text-right space-y-4">
       <div className="flex items-center justify-between">
-        <span className="px-2.5 py-1 rounded-full bg-accent-500/10 text-accent-400 text-[10px] font-bold">ملخص جاهز</span>
-        <span className="text-[10px] font-bold text-primary-400">كيمياء</span>
+        <span className="px-3 py-1 rounded-full bg-gradient-to-l from-accent-500/20 to-accent-500/10 text-accent-400 text-[11px] font-bold">✨ ملخص جاهز</span>
+        <span className="text-[11px] font-bold text-primary-400 bg-primary-500/10 px-2.5 py-1 rounded-full">🧪 كيمياء</span>
       </div>
-      <h3 className="text-text-primary font-display font-bold text-base">أنواع التفاعلات الكيميائية</h3>
-      <div className="space-y-2">
-        {[
-          { title: "تفاعل الاتحاد (التكوين)", formula: "A + B → AB", example: "تكوين الماء من الهيدروجين والأكسجين" },
-          { title: "تفاعل التحلل (التفكك)", formula: "AB → A + B", example: "تحلل كربونات الكالسيوم بالحرارة" },
-          { title: "تفاعل الإحلال البسيط", formula: "A + BC → AC + B", example: "تفاعل الزنك مع حمض الهيدروكلوريك" },
-        ].map((item) => (
-          <div key={item.title} className="rounded-lg border border-border bg-bg-raised p-3 space-y-1.5">
-            <p className="text-text-primary font-bold text-xs">{item.title}</p>
-            <p className="text-primary-400 font-mono text-[10px]" dir="ltr">{item.formula}</p>
-            <p className="text-text-muted text-[10px]">{item.example}</p>
+      <h3 className="text-text-primary font-display font-bold text-lg">أنواع التفاعلات الكيميائية</h3>
+      <div className="space-y-2.5">
+        {reactions.map((item, i) => (
+          <div key={item.title} className={`rounded-xl border ${item.border} bg-gradient-to-l ${item.color} p-4 space-y-1.5`}>
+            <div className="flex items-center justify-between">
+              <span className={`font-mono text-xs ${item.accent} font-bold bg-bg/30 px-2 py-0.5 rounded`} dir="ltr">{item.formula}</span>
+              <p className="text-text-primary font-bold text-sm">{item.title}</p>
+            </div>
+            <p className="text-text-secondary text-xs">{item.example}</p>
           </div>
         ))}
       </div>
-      <p className="text-text-muted text-[10px] pt-1">📝 نقطة مهمة: التمييز بين أنواع التفاعلات يأتي كثيراً في الشهادة السودانية.</p>
+      <div className="flex items-center gap-2 pt-1 bg-primary-500/5 border border-primary-500/15 rounded-lg px-3 py-2">
+        <span className="text-sm">📝</span>
+        <p className="text-text-secondary text-[11px]">نقطة مهمة: التمييز بين أنواع التفاعلات يأتي كثيراً في الشهادة السودانية.</p>
+      </div>
     </div>
   );
 }
