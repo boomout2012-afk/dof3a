@@ -47,9 +47,9 @@ const config: Config = {
         },
       },
       fontFamily: {
-        display: ["Cairo", "sans-serif"],
-        body: ["Almarai", "sans-serif"],
-        sans: ["Almarai", "sans-serif"],
+        display: ["var(--font-cairo)", "Cairo", "sans-serif"],
+        body: ["var(--font-almarai)", "Almarai", "sans-serif"],
+        sans: ["var(--font-almarai)", "Almarai", "sans-serif"],
       },
       keyframes: {
         "fade-up": {

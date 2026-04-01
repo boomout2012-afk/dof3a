@@ -52,10 +52,19 @@ export async function POST(req: NextRequest) {
     // If no content from RAG, use subject name as context
     if (contextTexts.length === 0) {
       const subject = SUBJECTS.find((s) => s.id === subjectId);
-      const subjectName = subject?.nameAr || subjectId;
-      contextTexts = [
-        `أنشئ أسئلة عن مادة ${subjectName} للشهادة السودانية (الصف الثالث ثانوي).${chapter ? ` الفصل: ${chapter}` : ""} استخدم معرفتك بالمنهج السوداني.`,
-      ];
+      // English subjects get English fallback context
+      const isEnglishSubject = subjectId === "english" || subjectId === "english_literature";
+      if (isEnglishSubject) {
+        const subjectName = subject?.nameEn || subjectId;
+        contextTexts = [
+          `Create questions about ${subjectName} for the Sudan Certificate (Year 12).${chapter ? ` Chapter: ${chapter}` : ""} Use your knowledge of the Sudanese curriculum.`,
+        ];
+      } else {
+        const subjectName = subject?.nameAr || subjectId;
+        contextTexts = [
+          `أنشئ أسئلة عن مادة ${subjectName} للشهادة السودانية (الصف الثالث ثانوي).${chapter ? ` الفصل: ${chapter}` : ""} استخدم معرفتك بالمنهج السوداني.`,
+        ];
+      }
     }
 
     const prompt = buildQuizPrompt(contextTexts, count, subjectId, formatCounts, chapter || undefined);

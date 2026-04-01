@@ -1,4 +1,8 @@
 import type { QuestionType } from "@/lib/quiz-types";
+import {
+  CHAT_SYSTEM_PROMPT_EN, QUIZ_GENERATION_PROMPT_EN, STUDY_GUIDE_PROMPT_EN, GRADING_PROMPT_EN,
+  CHAT_SYSTEM_PROMPT_FR, QUIZ_GENERATION_PROMPT_FR, STUDY_GUIDE_PROMPT_FR, GRADING_PROMPT_FR,
+} from "./prompts-i18n";
 
 // ---------------------------------------------------------------------------
 // Subject Curriculum Metadata
@@ -321,6 +325,23 @@ export const SUBJECT_CURRICULUM_MAP: Record<string, SubjectCurriculumMeta> = {
 };
 
 // ---------------------------------------------------------------------------
+// Language Detection
+// ---------------------------------------------------------------------------
+
+/** Subjects whose exams are in English. */
+const ENGLISH_SUBJECT_SLUGS = new Set(["english", "english_literature"]);
+
+/** Subjects whose exams are in French. */
+const FRENCH_SUBJECT_SLUGS = new Set(["french"]);
+
+/** Determine the output language for a subject. */
+export function getPromptLanguage(subjectSlug?: string): "ar" | "en" | "fr" {
+  if (subjectSlug && ENGLISH_SUBJECT_SLUGS.has(subjectSlug)) return "en";
+  if (subjectSlug && FRENCH_SUBJECT_SLUGS.has(subjectSlug)) return "fr";
+  return "ar";
+}
+
+// ---------------------------------------------------------------------------
 // Prompt Constants
 // ---------------------------------------------------------------------------
 
@@ -495,7 +516,28 @@ function getSubjectAddendum(slug: string | undefined, promptType: PromptType): s
   const meta = SUBJECT_CURRICULUM_MAP[slug];
   if (!meta) return "";
 
+  const lang = getPromptLanguage(slug);
   const sections: string[] = [];
+
+  if (lang === "en") {
+    switch (promptType) {
+      case "chat": sections.push("## Subject-specific instructions:", `- Exam format: ${meta.examFormat}`, `- Textbook structure: ${meta.textbookStructure}`, `- Pedagogy: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Key topics: ${meta.keyTopics.join(", ")}`); break;
+      case "quiz": sections.push("## Subject-specific question guidelines:", `- Exam format: ${meta.examFormat}`, `- Pedagogy: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Focus on: ${meta.keyTopics.join(", ")}`); break;
+      case "guide": sections.push("## Subject-specific guidelines:", `- Structure: ${meta.textbookStructure}`, `- Exam format: ${meta.examFormat}`, `- Pedagogy: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Key topics: ${meta.keyTopics.join(", ")}`); break;
+      case "grading": sections.push("## Subject-specific grading guidelines:", `- Exam format: ${meta.examFormat}`, `- Pedagogy: ${meta.pedagogicalNotes}`); break;
+    }
+    return sections.join("\n");
+  }
+
+  if (lang === "fr") {
+    switch (promptType) {
+      case "chat": sections.push("## Instructions sp\u00e9cifiques \u00e0 la mati\u00e8re:", `- Format d'examen: ${meta.examFormat}`, `- Structure: ${meta.textbookStructure}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Sujets cl\u00e9s: ${meta.keyTopics.join(", ")}`); break;
+      case "quiz": sections.push("## Consignes sp\u00e9cifiques:", `- Format d'examen: ${meta.examFormat}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Concentrez-vous sur: ${meta.keyTopics.join(", ")}`); break;
+      case "guide": sections.push("## Consignes de la mati\u00e8re:", `- Structure: ${meta.textbookStructure}`, `- Format d'examen: ${meta.examFormat}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Sujets cl\u00e9s: ${meta.keyTopics.join(", ")}`); break;
+      case "grading": sections.push("## Consignes de correction:", `- Format d'examen: ${meta.examFormat}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); break;
+    }
+    return sections.join("\n");
+  }
 
   switch (promptType) {
     case "chat": {
@@ -601,16 +643,18 @@ const FORMAT_LABEL: Record<QuestionType, string> = {
  * Accepts a map from question type to count (e.g. `{ mcq: 2, calculation: 2, short_answer: 1 }`).
  * Used to fill the `{format_instructions}` placeholder in QUIZ_GENERATION_PROMPT.
  */
-export function getQuizFormatInstructions(formatCounts: Record<QuestionType, number>): string {
+export function getQuizFormatInstructions(formatCounts: Record<QuestionType, number>, lang: "ar" | "en" | "fr" = "ar"): string {
   const types = (Object.keys(formatCounts) as QuestionType[]).filter(
     (t) => formatCounts[t] > 0
   );
 
-  if (types.length === 0) return getQuizFormatInstructions({ mcq: 5 } as Record<QuestionType, number>);
+  if (types.length === 0) return getQuizFormatInstructions({ mcq: 5 } as Record<QuestionType, number>, lang);
 
   if (types.length === 1) {
     const fmt = types[0];
     const count = formatCounts[fmt];
+    if (lang === "en") return `Create ${count} questions of type "${fmt}" (${FORMAT_LABEL[fmt]}).\n\nRequired format:\n${FORMAT_SCHEMA[fmt]}`;
+    if (lang === "fr") return `Cr\u00e9ez ${count} questions de type "${fmt}" (${FORMAT_LABEL[fmt]}).\n\nFormat requis:\n${FORMAT_SCHEMA[fmt]}`;
     return `أنشئ ${count} أسئلة بنوع "${fmt}" (${FORMAT_LABEL[fmt]}).
 
 الشكل المطلوب لكل سؤال:
@@ -649,10 +693,12 @@ export function buildChatPrompt(
   contextChunks: (string | ChunkWithMeta)[],
   subjectSlug?: string
 ): string {
+  const lang = getPromptLanguage(subjectSlug);
   const context = contextChunks
     .map((chunk, i) => {
       if (typeof chunk === "string") {
-        return `[مصدر ${i + 1}]\n${chunk}`;
+        const srcLabel = lang === "ar" ? `[مصدر ${i + 1}]` : `[Source ${i + 1}]`;
+        return `${srcLabel}\n${chunk}`;
       }
       const label = formatCitationLabel(i + 1, chunk);
       return `${label}\n${chunk.content}`;
@@ -660,8 +706,9 @@ export function buildChatPrompt(
     .join("\n\n---\n\n");
 
   const addendum = getSubjectAddendum(subjectSlug, "chat");
+  const template = lang === "en" ? CHAT_SYSTEM_PROMPT_EN : lang === "fr" ? CHAT_SYSTEM_PROMPT_FR : CHAT_SYSTEM_PROMPT;
 
-  return CHAT_SYSTEM_PROMPT
+  return template
     .replace("{subject_section}", addendum)
     .replace("{context}", context);
 }
@@ -678,12 +725,14 @@ export function buildQuizPrompt(
   formatCounts?: Record<QuestionType, number>,
   topic?: string
 ): string {
+  const lang = getPromptLanguage(subjectSlug);
   const context = contextChunks.join("\n\n---\n\n");
   const addendum = getSubjectAddendum(subjectSlug, "quiz");
   const effectiveFormatCounts = formatCounts ?? ({ mcq: count } as Record<QuestionType, number>);
-  const formatInstructions = getQuizFormatInstructions(effectiveFormatCounts);
+  const formatInstructions = getQuizFormatInstructions(effectiveFormatCounts, lang);
+  const template = lang === "en" ? QUIZ_GENERATION_PROMPT_EN : lang === "fr" ? QUIZ_GENERATION_PROMPT_FR : QUIZ_GENERATION_PROMPT;
 
-  let prompt = QUIZ_GENERATION_PROMPT
+  let prompt = template
     .replace("{subject_section}", addendum)
     .replace("{context}", context)
     .replace("{count}", count.toString())
@@ -711,10 +760,12 @@ export function buildStudyGuidePrompt(
   topic: string,
   subjectSlug?: string
 ): string {
+  const lang = getPromptLanguage(subjectSlug);
   const context = contextChunks.join("\n\n---\n\n");
   const addendum = getSubjectAddendum(subjectSlug, "guide");
+  const template = lang === "en" ? STUDY_GUIDE_PROMPT_EN : lang === "fr" ? STUDY_GUIDE_PROMPT_FR : STUDY_GUIDE_PROMPT;
 
-  return STUDY_GUIDE_PROMPT
+  return template
     .replace("{subject_section}", addendum)
     .replace("{context}", context)
     .replace("{topic}", topic);
@@ -731,10 +782,12 @@ export function buildGradingPrompt(params: {
   subjectSlug?: string;
   maxScore?: number;
 }): string {
+  const lang = getPromptLanguage(params.subjectSlug);
   const addendum = getSubjectAddendum(params.subjectSlug, "grading");
   const maxScoreStr = String(params.maxScore ?? 2);
+  const template = lang === "en" ? GRADING_PROMPT_EN : lang === "fr" ? GRADING_PROMPT_FR : GRADING_PROMPT;
 
-  return GRADING_PROMPT
+  return template
     .replace("{subject_section}", addendum)
     .replace("{question}", params.question)
     .replace("{correct_answer}", params.correctAnswer)

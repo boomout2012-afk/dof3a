@@ -35,10 +35,18 @@ export async function POST(req: NextRequest) {
 
     if (contextTexts.length === 0) {
       const subject = SUBJECTS.find((s) => s.id === subjectId);
-      const subjectName = subject?.nameAr || subjectId;
-      contextTexts = [
-        `أنشئ ملخصاً دراسياً عن "${topic}" في مادة ${subjectName} للشهادة السودانية (الصف الثالث ثانوي). استخدم معرفتك بالمنهج السوداني.`,
-      ];
+      const isEnglishSubject = subjectId === "english" || subjectId === "english_literature";
+      if (isEnglishSubject) {
+        const subjectName = subject?.nameEn || subjectId;
+        contextTexts = [
+          `Create a study guide about "${topic}" for ${subjectName} in the Sudan Certificate (Year 12). Use your knowledge of the Sudanese curriculum.`,
+        ];
+      } else {
+        const subjectName = subject?.nameAr || subjectId;
+        contextTexts = [
+          `أنشئ ملخصاً دراسياً عن "${topic}" في مادة ${subjectName} للشهادة السودانية (الصف الثالث ثانوي). استخدم معرفتك بالمنهج السوداني.`,
+        ];
+      }
     }
 
     const prompt = buildStudyGuidePrompt(contextTexts, topic, subjectId);
