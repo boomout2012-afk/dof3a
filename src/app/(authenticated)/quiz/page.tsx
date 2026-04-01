@@ -17,6 +17,7 @@ import {
   Trophy,
 } from "lucide-react";
 import Link from "next/link";
+import { fireConfettiBurst } from "@/components/Confetti";
 
 /* ---------- types ---------- */
 
@@ -80,6 +81,7 @@ export default function QuizPage() {
   const [score, setScore] = useState<{ earned: number; total: number; percent: number } | null>(null);
   /** Per-question result data from the submit endpoint */
   const [resultQuestions, setResultQuestions] = useState<QuestionResultData[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   /* history state */
   const [tab, setTab] = useState<Tab>("quiz");
@@ -95,6 +97,7 @@ export default function QuizPage() {
   async function generateQuiz() {
     if (!selectedSubject) return;
     setLoading(true);
+    setError(null);
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
@@ -123,7 +126,7 @@ export default function QuizPage() {
       setQuestions(normalized);
       setQuizId(data.quizId ?? null);
     } catch {
-      alert("حدث خطأ في إنشاء الامتحان");
+      setError("حدث خطأ في إنشاء الامتحان. حاول مرة تانية.");
     } finally {
       setLoading(false);
     }
@@ -178,6 +181,7 @@ export default function QuizPage() {
           percent: data.score,
         });
         setSubmitted(true);
+        fireConfettiBurst();
       } catch {
         // Fallback to client-side scoring on submit failure
         clientSideScore();
@@ -216,6 +220,7 @@ export default function QuizPage() {
       });
     }
     setSubmitted(true);
+    fireConfettiBurst();
   }
 
   /* ---------- reset ---------- */
@@ -274,14 +279,14 @@ export default function QuizPage() {
   }
 
   function scoreColor(percent: number) {
-    if (percent >= 70) return "text-teal-400";
-    if (percent >= 50) return "text-sand-400";
+    if (percent >= 70) return "text-accent-400";
+    if (percent >= 50) return "text-primary-400";
     return "text-red-400";
   }
 
   function scoreBannerClass(percent: number) {
-    if (percent >= 70) return "bg-teal-500/10 border-teal-500/30";
-    if (percent >= 50) return "bg-sand-500/10 border-sand-500/30";
+    if (percent >= 70) return "bg-accent-500/10 border-accent-500/30";
+    if (percent >= 50) return "bg-primary-500/10 border-primary-500/30";
     return "bg-red-500/10 border-red-500/30";
   }
 
@@ -299,7 +304,7 @@ export default function QuizPage() {
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
       <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <ClipboardList className="h-6 w-6 text-teal-400" />
+        <ClipboardList className="h-6 w-6 text-accent-400" />
         امتحان تجريبي
       </h1>
 
@@ -309,7 +314,7 @@ export default function QuizPage() {
           onClick={() => setTab("quiz")}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
             tab === "quiz"
-              ? "bg-sand-500/15 text-sand-400"
+              ? "bg-primary-500/15 text-primary-400"
               : "text-text-secondary hover:text-text-primary"
           }`}
         >
@@ -320,7 +325,7 @@ export default function QuizPage() {
           onClick={() => setTab("history")}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
             tab === "history"
-              ? "bg-sand-500/15 text-sand-400"
+              ? "bg-primary-500/15 text-primary-400"
               : "text-text-secondary hover:text-text-primary"
           }`}
         >
@@ -338,7 +343,7 @@ export default function QuizPage() {
               <h2 className="text-lg font-display font-bold text-text-primary mb-6">
                 اختار المادة
               </h2>
-              <div className="grid grid-cols-2 gap-3 mb-6">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-6">
                 {subjects.map((s) => (
                   <button
                     key={s.id}
@@ -349,7 +354,7 @@ export default function QuizPage() {
                     }}
                     className={`p-4 rounded-xl border-2 transition-all text-center ${
                       selectedSubject === s.id
-                        ? "border-sand-500 bg-sand-500/5"
+                        ? "border-primary-500 bg-primary-500/5"
                         : "border-border bg-bg-card hover:border-border-light"
                     }`}
                   >
@@ -372,7 +377,7 @@ export default function QuizPage() {
                       onClick={() => setSelectedTopic("")}
                       className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
                         selectedTopic === ""
-                          ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                          ? "border-primary-500 bg-primary-500/10 text-primary-400"
                           : "border-border bg-bg-card text-text-secondary hover:border-border-light"
                       }`}
                     >
@@ -385,7 +390,7 @@ export default function QuizPage() {
                           onClick={() => setSelectedTopic(topic)}
                           className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
                             selectedTopic === topic
-                              ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                              ? "border-primary-500 bg-primary-500/10 text-primary-400"
                               : "border-border bg-bg-card text-text-secondary hover:border-border-light"
                           }`}
                         >
@@ -408,7 +413,7 @@ export default function QuizPage() {
                       onClick={() => setSelectedCount(5)}
                       className={`py-3 rounded-xl text-sm font-display font-bold transition-all border-2 ${
                         selectedCount === 5
-                          ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                          ? "border-primary-500 bg-primary-500/10 text-primary-400"
                           : "border-border bg-bg-card text-text-secondary hover:border-border-light"
                       }`}
                     >
@@ -418,7 +423,7 @@ export default function QuizPage() {
                       onClick={() => setSelectedCount(15)}
                       className={`py-3 rounded-xl text-sm font-display font-bold transition-all border-2 ${
                         selectedCount === 15
-                          ? "border-sand-500 bg-sand-500/10 text-sand-400"
+                          ? "border-primary-500 bg-primary-500/10 text-primary-400"
                           : "border-border bg-bg-card text-text-secondary hover:border-border-light"
                       }`}
                     >
@@ -431,7 +436,7 @@ export default function QuizPage() {
               <button
                 onClick={generateQuiz}
                 disabled={!selectedSubject}
-                className="w-full py-3 bg-teal-500 text-bg rounded-xl hover:bg-teal-400 font-display font-bold transition-all disabled:opacity-30"
+                className="w-full py-3 btn-gradient rounded-xl font-display font-bold transition-all disabled:opacity-30"
               >
                 ابدأ الامتحان
               </button>
@@ -441,8 +446,21 @@ export default function QuizPage() {
           {/* Loading */}
           {loading && (
             <div className="text-center py-20">
-              <Loader2 className="h-12 w-12 animate-spin text-sand-400 mx-auto mb-4" />
+              <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
               <p className="text-text-secondary text-lg">جاري إنشاء الأسئلة...</p>
+            </div>
+          )}
+
+          {/* Error */}
+          {error && !loading && questions.length === 0 && (
+            <div className="glass rounded-2xl p-8 text-center opacity-0 animate-fade-up">
+              <p className="text-red-400 text-lg font-bold mb-3">{error}</p>
+              <button
+                onClick={() => { setError(null); }}
+                className="px-6 py-2.5 rounded-xl border border-border text-text-secondary hover:text-primary-400 hover:border-primary-500/30 transition-all text-sm"
+              >
+                حاول مرة تانية
+              </button>
             </div>
           )}
 
@@ -452,7 +470,7 @@ export default function QuizPage() {
               {/* Score Banner */}
               {submitted && score && (
                 <div
-                  className={`rounded-2xl p-6 mb-6 text-center border-2 ${scoreBannerClass(score.percent)}`}
+                  className={`rounded-2xl p-6 mb-6 text-center border-2 animate-score-reveal ${scoreBannerClass(score.percent)}`}
                 >
                   <p className="text-3xl font-display font-bold text-text-primary mb-2">
                     {score.percent}%
@@ -475,14 +493,14 @@ export default function QuizPage() {
                   </p>
                   {/* Non-MCQ disclaimer for client-side scoring */}
                   {hasNonMCQ && !quizId && submitted && (
-                    <p className="text-sand-400 text-xs mt-2">
+                    <p className="text-primary-400 text-xs mt-2">
                       يرجى تسجيل الدخول للتصحيح الآلي للأسئلة غير الاختيارية
                     </p>
                   )}
                   {quizId && (
                     <Link
                       href={`/quiz/${quizId}/results`}
-                      className="inline-block mt-3 text-sm text-sand-400 hover:text-sand-300 underline"
+                      className="inline-block mt-3 text-sm text-primary-400 hover:text-primary-300 underline"
                     >
                       عرض النتائج التفصيلية
                     </Link>
@@ -550,7 +568,7 @@ export default function QuizPage() {
                   <button
                     onClick={submitQuiz}
                     disabled={!allAnswered || submitting}
-                    className="flex-1 py-3 bg-teal-500 text-bg rounded-xl hover:bg-teal-400 font-display font-bold transition-all disabled:opacity-30 flex items-center justify-center gap-2"
+                    className="flex-1 py-3 btn-gradient rounded-xl font-display font-bold transition-all disabled:opacity-30 flex items-center justify-center gap-2"
                   >
                     {submitting ? (
                       <>
@@ -564,7 +582,7 @@ export default function QuizPage() {
                 ) : (
                   <button
                     onClick={resetQuiz}
-                    className="flex-1 py-3 bg-sand-500 text-bg rounded-xl hover:bg-sand-400 font-display font-bold transition-all flex items-center justify-center gap-2"
+                    className="flex-1 py-3 btn-gradient rounded-xl hover:bg-primary-400 font-display font-bold transition-all flex items-center justify-center gap-2"
                   >
                     <RotateCcw className="h-5 w-5" />
                     امتحان جديد
@@ -581,7 +599,7 @@ export default function QuizPage() {
         <div>
           {historyLoading ? (
             <div className="text-center py-16">
-              <Loader2 className="h-10 w-10 animate-spin text-sand-400 mx-auto mb-3" />
+              <Loader2 className="h-10 w-10 animate-spin text-primary-400 mx-auto mb-3" />
               <p className="text-text-secondary">جاري التحميل...</p>
             </div>
           ) : history.length === 0 ? (

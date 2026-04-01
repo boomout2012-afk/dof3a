@@ -91,14 +91,14 @@ export default function ExamsPage() {
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
       <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <FileText className="h-6 w-6 text-sand-400" />
+        <FileText className="h-6 w-6 text-primary-400" />
         أوراق الامتحانات السابقة
       </h1>
 
       {/* Loading state */}
       {loading && (
         <div className="flex flex-col items-center justify-center py-20 text-text-muted">
-          <Loader2 className="h-8 w-8 animate-spin text-sand-400 mb-3" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary-400 mb-3" />
           <p>جارِ تحميل الامتحانات...</p>
         </div>
       )}
@@ -110,7 +110,7 @@ export default function ExamsPage() {
           <p className="text-red-400">{error}</p>
           <button
             onClick={() => window.location.reload()}
-            className="mt-4 px-4 py-2 rounded-lg border border-border text-text-secondary hover:border-sand-500/40 transition-all text-sm"
+            className="mt-4 px-4 py-2 rounded-lg border border-border text-text-secondary hover:border-primary-500/40 transition-all text-sm"
           >
             إعادة المحاولة
           </button>
@@ -126,15 +126,15 @@ export default function ExamsPage() {
           </p>
 
           {/* Subject Filter */}
-          <div className="flex gap-2 overflow-x-auto pb-4 mb-4">
+          <div className="flex flex-wrap gap-2 pb-4 mb-4">
             {subjectFilters.map((f) => (
               <button
                 key={f.id}
                 onClick={() => setSelectedSubject(f.id)}
-                className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
+                className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${
                   selectedSubject === f.id
-                    ? "bg-sand-500 text-bg"
-                    : "border border-border text-text-secondary hover:border-sand-500/40"
+                    ? "btn-gradient"
+                    : "border border-border text-text-secondary hover:border-primary-500/40"
                 }`}
               >
                 {f.label}
@@ -178,7 +178,7 @@ export default function ExamsPage() {
             grouped.map((group) => (
               <div key={group.year} className="mb-8">
                 <h2 className="font-display font-bold text-lg text-text-primary mb-3 flex items-center gap-2">
-                  <Calendar className="h-5 w-5 text-sand-400" />
+                  <Calendar className="h-5 w-5 text-primary-400" />
                   امتحانات {group.year}
                 </h2>
                 <div className="space-y-2">
@@ -198,7 +198,7 @@ export default function ExamsPage() {
                           {paper.year} — الشهادة السودانية
                         </p>
                       </div>
-                      <Download className="h-5 w-5 text-text-muted group-hover:text-sand-400 transition-colors" />
+                      <Download className="h-5 w-5 text-text-muted group-hover:text-primary-400 transition-colors" />
                     </a>
                   ))}
                 </div>

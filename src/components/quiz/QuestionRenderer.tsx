@@ -124,11 +124,11 @@ function MCQInput({
             disabled={disabled}
             className={`w-full text-right px-4 py-3 rounded-xl border-2 transition-all flex items-center gap-3 ${
               showResult && isCorrect
-                ? "border-teal-500 bg-teal-500/10"
+                ? "border-accent-500 bg-accent-500/10"
                 : showResult && isSelected && !isCorrect
                 ? "border-red-500 bg-red-500/10"
                 : isSelected
-                ? "border-sand-500 bg-sand-500/5"
+                ? "border-primary-500 bg-primary-500/5"
                 : "border-border hover:border-border-light"
             }`}
           >
@@ -142,7 +142,7 @@ function MCQInput({
               />
             </span>
             {showResult && isCorrect && (
-              <Check className="h-5 w-5 text-teal-400 shrink-0" />
+              <Check className="h-5 w-5 text-accent-400 shrink-0" />
             )}
             {showResult && isSelected && !isCorrect && (
               <X className="h-5 w-5 text-red-400 shrink-0" />
@@ -173,7 +173,7 @@ function ShortAnswerInput({
       onChange={(e) => onChange(e.target.value)}
       disabled={disabled}
       placeholder="اكتب إجابتك هنا"
-      className="w-full px-4 py-3 rounded-xl border-2 border-border bg-bg-card text-text-primary placeholder-text-muted focus:border-sand-500 focus:ring-1 focus:ring-sand-500/30 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+      className="w-full px-4 py-3 rounded-xl border-2 border-border bg-bg-card text-text-primary placeholder-text-muted focus:border-primary-500 focus:ring-1 focus:ring-primary-500/30 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
     />
   );
 }
@@ -198,7 +198,7 @@ function EssayInput({
         disabled={disabled}
         placeholder="اكتب إجابتك هنا..."
         rows={5}
-        className="w-full px-4 py-3 rounded-xl border-2 border-border bg-bg-card text-text-primary placeholder-text-muted focus:border-sand-500 focus:ring-1 focus:ring-sand-500/30 outline-none transition-all resize-y min-h-[120px] disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full px-4 py-3 rounded-xl border-2 border-border bg-bg-card text-text-primary placeholder-text-muted focus:border-primary-500 focus:ring-1 focus:ring-primary-500/30 outline-none transition-all resize-y min-h-[120px] disabled:opacity-50 disabled:cursor-not-allowed"
       />
       <p className="text-text-muted text-xs mt-1 text-left" dir="ltr">
         {answer.length} حرف
@@ -227,7 +227,7 @@ function CalculationInput({
         disabled={disabled}
         placeholder="اكتب الحل هنا... يمكنك استخدام LaTeX (مثال: $F = ma$)"
         rows={5}
-        className="w-full px-4 py-3 rounded-xl border-2 border-border bg-bg-card text-text-primary placeholder-text-muted focus:border-sand-500 focus:ring-1 focus:ring-sand-500/30 outline-none transition-all resize-y min-h-[120px] disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full px-4 py-3 rounded-xl border-2 border-border bg-bg-card text-text-primary placeholder-text-muted focus:border-primary-500 focus:ring-1 focus:ring-primary-500/30 outline-none transition-all resize-y min-h-[120px] disabled:opacity-50 disabled:cursor-not-allowed"
       />
       {/* Live LaTeX preview */}
       {answer.trim() && (

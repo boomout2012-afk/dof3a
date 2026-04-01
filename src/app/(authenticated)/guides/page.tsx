@@ -33,6 +33,7 @@ export default function GuidesPage() {
   const { subjects } = useProfile();
 
   /* generate state */
+  const [error, setError] = useState<string | null>(null);
   const [selectedSubject, setSelectedSubject] = useState("");
   const [topic, setTopic] = useState("");
   const [guide, setGuide] = useState("");
@@ -73,7 +74,7 @@ export default function GuidesPage() {
         }),
       }).catch(() => {});
     } catch {
-      alert("حدث خطأ في إنشاء الملخص");
+      setError("حدث خطأ في إنشاء الملخص. حاول مرة تانية.");
     } finally {
       setLoading(false);
     }
@@ -118,7 +119,7 @@ export default function GuidesPage() {
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
       <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <BookOpen className="h-6 w-6 text-sand-400" />
+        <BookOpen className="h-6 w-6 text-primary-400" />
         ملخصات دراسية
       </h1>
 
@@ -128,7 +129,7 @@ export default function GuidesPage() {
           onClick={() => setTab("generate")}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
             tab === "generate"
-              ? "bg-sand-500/15 text-sand-400"
+              ? "bg-primary-500/15 text-primary-400"
               : "text-text-secondary hover:text-text-primary"
           }`}
         >
@@ -139,7 +140,7 @@ export default function GuidesPage() {
           onClick={() => setTab("saved")}
           className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
             tab === "saved"
-              ? "bg-sand-500/15 text-sand-400"
+              ? "bg-primary-500/15 text-primary-400"
               : "text-text-secondary hover:text-text-primary"
           }`}
         >
@@ -158,14 +159,14 @@ export default function GuidesPage() {
               </h2>
 
               {/* Subject Grid */}
-              <div className="grid grid-cols-2 gap-3 mb-6">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-6">
                 {subjects.map((s) => (
                   <button
                     key={s.id}
                     onClick={() => setSelectedSubject(s.id)}
                     className={`p-4 rounded-xl border-2 transition-all text-center ${
                       selectedSubject === s.id
-                        ? "border-sand-500 bg-sand-500/5"
+                        ? "border-primary-500 bg-primary-500/5"
                         : "border-border bg-bg-card hover:border-border-light"
                     }`}
                   >
@@ -189,13 +190,13 @@ export default function GuidesPage() {
                       value={topic}
                       onChange={(e) => setTopic(e.target.value)}
                       placeholder="مثال: قانون نيوتن، الدوال، البلاغة..."
-                      className="w-full px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-sand-500/40 focus:border-sand-600 outline-none placeholder-text-muted"
+                      className="w-full px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-primary-500/40 focus:border-primary-600 outline-none placeholder-text-muted"
                     />
                   </div>
                   <button
                     onClick={generateGuide}
                     disabled={!topic.trim()}
-                    className="w-full py-3 bg-sand-500 text-bg rounded-xl hover:bg-sand-400 font-display font-bold transition-all disabled:opacity-30"
+                    className="w-full py-3 btn-gradient rounded-xl font-display font-bold transition-all disabled:opacity-30"
                   >
                     إنشاء الملخص
                   </button>
@@ -206,10 +207,22 @@ export default function GuidesPage() {
 
           {loading && (
             <div className="text-center py-20">
-              <Loader2 className="h-12 w-12 animate-spin text-sand-400 mx-auto mb-4" />
+              <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
               <p className="text-text-secondary text-lg">
                 جاري إنشاء الملخص...
               </p>
+            </div>
+          )}
+
+          {error && !loading && !guide && (
+            <div className="glass rounded-2xl p-8 text-center opacity-0 animate-fade-up">
+              <p className="text-red-400 text-lg font-bold mb-3">{error}</p>
+              <button
+                onClick={() => setError(null)}
+                className="px-6 py-2.5 rounded-xl border border-border text-text-secondary hover:text-primary-400 hover:border-primary-500/30 transition-all text-sm"
+              >
+                حاول مرة تانية
+              </button>
             </div>
           )}
 
@@ -222,7 +235,7 @@ export default function GuidesPage() {
                     setTopic("");
                     setGuideId(null);
                   }}
-                  className="flex items-center gap-2 text-text-muted hover:text-sand-400 transition-colors"
+                  className="flex items-center gap-2 text-text-muted hover:text-primary-400 transition-colors"
                 >
                   <ArrowRight className="h-4 w-4" />
                   رجوع
@@ -230,7 +243,7 @@ export default function GuidesPage() {
                 {guideId && (
                   <Link
                     href={`/guides/${guideId}`}
-                    className="text-sm text-sand-400 hover:text-sand-300 underline"
+                    className="text-sm text-primary-400 hover:text-primary-300 underline"
                   >
                     فتح الملخص المحفوظ
                   </Link>
@@ -257,7 +270,7 @@ export default function GuidesPage() {
         <div>
           {savedLoading ? (
             <div className="text-center py-16">
-              <Loader2 className="h-10 w-10 animate-spin text-sand-400 mx-auto mb-3" />
+              <Loader2 className="h-10 w-10 animate-spin text-primary-400 mx-auto mb-3" />
               <p className="text-text-secondary">جاري التحميل...</p>
             </div>
           ) : savedGuides.length === 0 ? (

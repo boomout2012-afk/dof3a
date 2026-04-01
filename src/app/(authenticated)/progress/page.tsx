@@ -48,7 +48,7 @@ export default function ProgressPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="animate-spin h-8 w-8 border-4 border-sand-500 border-t-transparent rounded-full" />
+        <div className="animate-spin h-8 w-8 border-4 border-primary-500 border-t-transparent rounded-full" />
       </div>
     );
   }
@@ -60,7 +60,7 @@ export default function ProgressPage() {
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
       <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <BarChart3 className="h-6 w-6 text-sand-400" />
+        <BarChart3 className="h-6 w-6 text-primary-400" />
         تقدمك الدراسي
       </h1>
 
@@ -70,19 +70,19 @@ export default function ProgressPage() {
           icon={<MessageCircle className="h-5 w-5" />}
           value={stats.totalChats}
           label="أسئلة"
-          color="text-sand-400 bg-sand-500/10"
+          color="text-primary-400 bg-primary-500/10"
         />
         <StatCard
           icon={<ClipboardList className="h-5 w-5" />}
           value={stats.totalQuizzes}
           label="امتحانات"
-          color="text-teal-400 bg-teal-500/10"
+          color="text-accent-400 bg-accent-500/10"
         />
         <StatCard
           icon={<BookOpen className="h-5 w-5" />}
           value={stats.totalGuides}
           label="ملخصات"
-          color="text-sand-300 bg-sand-300/10"
+          color="text-primary-300 bg-primary-300/10"
         />
       </div>
 
@@ -90,7 +90,7 @@ export default function ProgressPage() {
       {data?.progress && data.progress.length > 0 ? (
         <div className="mb-8">
           <h2 className="font-display font-bold text-lg text-text-primary mb-4 flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-sand-400" />
+            <TrendingUp className="h-5 w-5 text-primary-400" />
             تقدمك في كل مادة
           </h2>
           <div className="space-y-3">
@@ -104,7 +104,7 @@ export default function ProgressPage() {
                     {p.subjects?.icon} {p.subjects?.name_ar}
                   </span>
                   {p.avg_quiz_score > 0 && (
-                    <span className="text-sm bg-teal-500/10 text-teal-400 px-2 py-1 rounded-lg">
+                    <span className="text-sm bg-accent-500/10 text-accent-400 px-2 py-1 rounded-lg">
                       {Math.round(p.avg_quiz_score)}%
                     </span>
                   )}
@@ -133,7 +133,7 @@ export default function ProgressPage() {
       {data?.activities && data.activities.length > 0 && (
         <div>
           <h2 className="font-display font-bold text-lg text-text-primary mb-4 flex items-center gap-2">
-            <Clock className="h-5 w-5 text-sand-400" />
+            <Clock className="h-5 w-5 text-primary-400" />
             النشاط الأخير
           </h2>
           <div className="space-y-2">
@@ -145,10 +145,10 @@ export default function ProgressPage() {
                 <div
                   className={`p-2 rounded-lg ${
                     a.activity_type === "chat"
-                      ? "bg-sand-500/10 text-sand-400"
+                      ? "bg-primary-500/10 text-primary-400"
                       : a.activity_type === "quiz"
-                      ? "bg-teal-500/10 text-teal-400"
-                      : "bg-sand-300/10 text-sand-300"
+                      ? "bg-accent-500/10 text-accent-400"
+                      : "bg-primary-300/10 text-primary-300"
                   }`}
                 >
                   {a.activity_type === "chat" ? (

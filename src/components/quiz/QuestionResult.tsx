@@ -99,12 +99,12 @@ export default function QuestionResult({
         <>
           <button
             onClick={onToggleExplanation}
-            className="mt-3 text-sm text-sand-400 hover:text-sand-300"
+            className="mt-3 text-sm text-primary-400 hover:text-primary-300"
           >
             {explanationExpanded ? "إخفاء الشرح" : "عرض الشرح"}
           </button>
           {explanationExpanded && (
-            <div className="mt-3 p-4 bg-sand-500/5 border border-sand-500/20 rounded-xl text-sm text-text-secondary">
+            <div className="mt-3 p-4 bg-primary-500/5 border border-primary-500/20 rounded-xl text-sm text-text-secondary">
               <MathMarkdown content={explanation} />
             </div>
           )}
@@ -125,7 +125,7 @@ function ResultIndicator({
 }) {
   if (isPartial) {
     return (
-      <div className="mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold bg-sand-500/20 text-sand-400">
+      <div className="mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold bg-primary-500/20 text-primary-400">
         ~
       </div>
     );
@@ -134,7 +134,7 @@ function ResultIndicator({
     <div
       className={`mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold ${
         isCorrect
-          ? "bg-teal-500/20 text-teal-400"
+          ? "bg-accent-500/20 text-accent-400"
           : "bg-red-500/20 text-red-400"
       }`}
     >
@@ -152,9 +152,9 @@ function ScoreBadge({
 }) {
   const color =
     score === maxScore
-      ? "bg-teal-500/20 text-teal-400 border-teal-500/30"
+      ? "bg-accent-500/20 text-accent-400 border-accent-500/30"
       : score > 0
-      ? "bg-sand-500/20 text-sand-400 border-sand-500/30"
+      ? "bg-primary-500/20 text-primary-400 border-primary-500/30"
       : "bg-red-500/20 text-red-400 border-red-500/30";
 
   return (
@@ -186,7 +186,7 @@ function MCQResult({
             key={key}
             className={`w-full text-right px-4 py-3 rounded-xl border-2 flex items-center gap-3 ${
               isThisCorrect
-                ? "border-teal-500 bg-teal-500/10"
+                ? "border-accent-500 bg-accent-500/10"
                 : isUserChoice && !isThisCorrect
                 ? "border-red-500 bg-red-500/10"
                 : "border-border"
@@ -202,7 +202,7 @@ function MCQResult({
               />
             </span>
             {isThisCorrect && (
-              <Check className="h-5 w-5 text-teal-400 shrink-0" />
+              <Check className="h-5 w-5 text-accent-400 shrink-0" />
             )}
             {isUserChoice && !isThisCorrect && (
               <X className="h-5 w-5 text-red-400 shrink-0" />
@@ -241,8 +241,8 @@ function NonMCQResult({
       </div>
 
       {/* Model answer */}
-      <div className="p-4 bg-teal-500/5 border border-teal-500/20 rounded-xl">
-        <p className="text-teal-400 text-xs mb-2">الإجابة النموذجية:</p>
+      <div className="p-4 bg-accent-500/5 border border-accent-500/20 rounded-xl">
+        <p className="text-accent-400 text-xs mb-2">الإجابة النموذجية:</p>
         <MathMarkdown
           content={correctAnswer}
           className="prose prose-sm max-w-none text-text-primary"
@@ -251,8 +251,8 @@ function NonMCQResult({
 
       {/* AI grading feedback */}
       {gradingFeedback && (
-        <div className="p-4 bg-sand-500/5 border border-sand-500/20 rounded-xl">
-          <p className="text-sand-400 text-xs mb-2">تقييم المصحح:</p>
+        <div className="p-4 bg-primary-500/5 border border-primary-500/20 rounded-xl">
+          <p className="text-primary-400 text-xs mb-2">تقييم المصحح:</p>
           <MathMarkdown
             content={gradingFeedback}
             className="prose prose-sm max-w-none text-text-secondary"
