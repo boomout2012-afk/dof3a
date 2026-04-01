@@ -100,7 +100,7 @@ export default function QuizResultsPage() {
   if (loading) {
     return (
       <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full text-center py-20">
-        <Loader2 className="h-12 w-12 animate-spin text-sand-400 mx-auto mb-4" />
+        <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
         <p className="text-text-secondary text-lg">جاري تحميل النتائج...</p>
       </div>
     );
@@ -113,7 +113,7 @@ export default function QuizResultsPage() {
           <p className="text-red-400 text-lg mb-4">{error || "الامتحان غير موجود"}</p>
           <button
             onClick={() => router.push("/quiz")}
-            className="text-sand-400 hover:text-sand-300 text-sm underline"
+            className="text-primary-400 hover:text-primary-300 text-sm underline"
           >
             العودة للامتحانات
           </button>
@@ -165,8 +165,8 @@ export default function QuizResultsPage() {
   ).length;
 
   function scoreBannerClass(percent: number) {
-    if (percent >= 70) return "bg-teal-500/10 border-teal-500/30";
-    if (percent >= 50) return "bg-sand-500/10 border-sand-500/30";
+    if (percent >= 70) return "bg-accent-500/10 border-accent-500/30";
+    if (percent >= 50) return "bg-primary-500/10 border-primary-500/30";
     return "bg-red-500/10 border-red-500/30";
   }
 
@@ -181,7 +181,7 @@ export default function QuizResultsPage() {
           <ChevronLeft className="h-5 w-5" />
         </Link>
         <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2">
-          <ClipboardList className="h-6 w-6 text-teal-400" />
+          <ClipboardList className="h-6 w-6 text-accent-400" />
           نتائج الامتحان
         </h1>
       </div>
@@ -191,7 +191,7 @@ export default function QuizResultsPage() {
         className={`rounded-2xl p-6 mb-6 text-center border-2 ${scoreBannerClass(scorePercent)}`}
       >
         <div className="flex items-center justify-center gap-3 mb-2">
-          <Trophy className="h-8 w-8 text-sand-400" />
+          <Trophy className="h-8 w-8 text-primary-400" />
           <span className="text-4xl font-display font-bold text-text-primary">
             {scorePercent}%
           </span>
@@ -226,7 +226,7 @@ export default function QuizResultsPage() {
       {questions.some((q) => q.explanation) && (
         <button
           onClick={expandAllExplanations}
-          className="mb-4 text-sm text-sand-400 hover:text-sand-300"
+          className="mb-4 text-sm text-primary-400 hover:text-primary-300"
         >
           عرض جميع الشروحات
         </button>
@@ -255,7 +255,7 @@ export default function QuizResultsPage() {
       <div className="flex gap-3 mt-6 mb-8">
         <Link
           href="/quiz"
-          className="flex-1 py-3 bg-sand-500 text-bg rounded-xl hover:bg-sand-400 font-display font-bold transition-all flex items-center justify-center gap-2"
+          className="flex-1 py-3 bg-primary-500 text-bg rounded-xl hover:bg-primary-400 font-display font-bold transition-all flex items-center justify-center gap-2"
         >
           <RotateCcw className="h-5 w-5" />
           امتحان جديد

@@ -62,7 +62,7 @@ export default function GuideViewPage() {
   if (loading) {
     return (
       <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full text-center py-20">
-        <Loader2 className="h-12 w-12 animate-spin text-sand-400 mx-auto mb-4" />
+        <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
         <p className="text-text-secondary text-lg">جاري تحميل الملخص...</p>
       </div>
     );
@@ -73,7 +73,7 @@ export default function GuideViewPage() {
       <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
         <button
           onClick={() => router.push("/guides")}
-          className="flex items-center gap-2 text-text-muted hover:text-sand-400 mb-6 transition-colors"
+          className="flex items-center gap-2 text-text-muted hover:text-primary-400 mb-6 transition-colors"
         >
           <ArrowRight className="h-4 w-4" />
           العودة للملخصات
@@ -93,7 +93,7 @@ export default function GuideViewPage() {
       {/* Back button */}
       <button
         onClick={() => router.push("/guides")}
-        className="flex items-center gap-2 text-text-muted hover:text-sand-400 mb-6 transition-colors"
+        className="flex items-center gap-2 text-text-muted hover:text-primary-400 mb-6 transition-colors"
       >
         <ArrowRight className="h-4 w-4" />
         العودة للملخصات

@@ -72,7 +72,7 @@ export default function QuizReviewPage() {
   if (loading) {
     return (
       <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full text-center py-20">
-        <Loader2 className="h-12 w-12 animate-spin text-sand-400 mx-auto mb-4" />
+        <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
         <p className="text-text-secondary text-lg">جاري تحميل الامتحان...</p>
       </div>
     );
@@ -85,7 +85,7 @@ export default function QuizReviewPage() {
           <p className="text-red-400 text-lg mb-4">{error || "الامتحان غير موجود"}</p>
           <button
             onClick={() => router.push("/quiz")}
-            className="text-sand-400 hover:text-sand-300 text-sm underline"
+            className="text-primary-400 hover:text-primary-300 text-sm underline"
           >
             العودة للامتحانات
           </button>
@@ -111,7 +111,7 @@ export default function QuizReviewPage() {
           <ChevronLeft className="h-5 w-5" />
         </Link>
         <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2">
-          <ClipboardList className="h-6 w-6 text-teal-400" />
+          <ClipboardList className="h-6 w-6 text-accent-400" />
           {quiz.subjects?.name_ar || "امتحان"}
           {quiz.chapter && (
             <span className="text-text-muted text-base font-normal">
@@ -154,12 +154,12 @@ export default function QuizReviewPage() {
                 onClick={() =>
                   setExpandedExplanation(expandedExplanation === qi ? null : qi)
                 }
-                className="mt-3 text-sm text-sand-400 hover:text-sand-300"
+                className="mt-3 text-sm text-primary-400 hover:text-primary-300"
               >
                 {expandedExplanation === qi ? "إخفاء الشرح" : "عرض الشرح"}
               </button>
               {expandedExplanation === qi && (
-                <div className="mt-3 p-4 bg-sand-500/5 border border-sand-500/20 rounded-xl text-sm text-text-secondary">
+                <div className="mt-3 p-4 bg-primary-500/5 border border-primary-500/20 rounded-xl text-sm text-text-secondary">
                   <MathMarkdown content={q.explanation} />
                 </div>
               )}
