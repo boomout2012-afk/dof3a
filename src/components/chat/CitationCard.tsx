@@ -24,7 +24,7 @@ export default function CitationCard({ sources }: CitationCardProps) {
     <div className="mt-2">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 text-xs text-teal-400 hover:text-teal-300 transition-colors group"
+        className="flex items-center gap-2 text-xs text-accent-400 hover:text-accent-300 transition-colors group"
       >
         <BookOpen className="h-3.5 w-3.5" />
         <span>

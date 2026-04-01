@@ -211,7 +211,7 @@ export default function ChatSessionPage() {
   if (loadingSession) {
     return (
       <div className="flex items-center justify-center h-full">
-        <Loader2 className="h-8 w-8 animate-spin text-sand-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary-400" />
       </div>
     );
   }
@@ -223,7 +223,7 @@ export default function ChatSessionPage() {
         <p className="text-text-secondary text-lg">{loadError}</p>
         <button
           onClick={() => router.push("/chat")}
-          className="flex items-center gap-2 px-4 py-2 bg-sand-500 text-bg rounded-xl hover:bg-sand-400 transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-primary-500 text-bg rounded-xl hover:bg-primary-400 transition-colors"
         >
           <ArrowRight className="h-4 w-4" />
           محادثة جديدة
@@ -253,7 +253,7 @@ export default function ChatSessionPage() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setShowSessions(!showSessions)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-hover hover:text-sand-400 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-hover hover:text-primary-400 transition-colors"
                 title="المحادثات السابقة"
               >
                 <History className="h-4 w-4" />
@@ -305,15 +305,15 @@ export default function ChatSessionPage() {
             <div
               key={i}
               className={`mb-4 flex ${
-                msg.role === "user" ? "justify-end" : "justify-start"
+                msg.role === "user" ? "justify-start" : "justify-end"
               }`}
             >
               <div className="max-w-[85%] md:max-w-[70%]">
                 <div
                   className={`rounded-2xl px-5 py-3 ${
                     msg.role === "user"
-                      ? "bg-sand-600 text-white rounded-bl-sm"
-                      : "bg-bg-card border border-border text-text-primary rounded-br-sm"
+                      ? "bg-primary-600 text-white rounded-br-sm"
+                      : "bg-bg-card border border-border text-text-primary rounded-bl-sm"
                   }`}
                 >
                   {msg.role === "assistant" ? (
@@ -338,7 +338,7 @@ export default function ChatSessionPage() {
           ))}
 
           {loading && messages[messages.length - 1]?.role === "user" && (
-            <div className="flex justify-start mb-4">
+            <div className="flex justify-end mb-4">
               <div className="bg-bg-card border border-border rounded-2xl px-5 py-4">
                 <div className="loading-dots">
                   <span></span>
@@ -363,13 +363,13 @@ export default function ChatSessionPage() {
                 e.key === "Enter" && !e.shiftKey && handleSend()
               }
               placeholder="اكتب سؤالك هنا..."
-              className="flex-1 px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-sand-500/40 focus:border-sand-600 outline-none placeholder-text-muted"
+              className="flex-1 px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-primary-500/40 focus:border-primary-600 outline-none placeholder-text-muted"
               disabled={loading}
             />
             <button
               onClick={handleSend}
               disabled={loading || !input.trim()}
-              className="px-4 py-3 bg-sand-500 text-bg rounded-xl hover:bg-sand-400 transition-all disabled:opacity-30"
+              className="px-4 py-3 bg-primary-500 text-bg rounded-xl hover:bg-primary-400 transition-all disabled:opacity-30"
             >
               <Send className="h-5 w-5" />
             </button>

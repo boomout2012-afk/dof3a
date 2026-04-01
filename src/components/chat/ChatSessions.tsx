@@ -112,7 +112,7 @@ export default function ChatSessions({
               onNewChat();
               onClose();
             }}
-            className="p-2 rounded-lg hover:bg-bg-hover text-text-secondary hover:text-sand-400 transition-colors"
+            className="p-2 rounded-lg hover:bg-bg-hover text-text-secondary hover:text-primary-400 transition-colors"
             title="محادثة جديدة"
           >
             <Plus className="h-4 w-4" />
@@ -146,7 +146,7 @@ export default function ChatSessions({
                 key={session.id}
                 className={`group flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors ${
                   activeSessionId === session.id
-                    ? "bg-sand-500/10 border-r-2 border-sand-500"
+                    ? "bg-primary-500/10 border-r-2 border-primary-500"
                     : "hover:bg-bg-hover"
                 }`}
                 onClick={() => handleSelectSession(session.id)}

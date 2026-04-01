@@ -23,7 +23,7 @@ interface Message {
 
 export default function ChatPage() {
   const router = useRouter();
-  const { subjects, profile } = useProfile();
+  const { subjects } = useProfile();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -92,8 +92,6 @@ export default function ChatPage() {
 
               if (data.type === "session" && data.sessionId) {
                 setSessionId(data.sessionId);
-                // Update URL so a hard refresh loads the [sessionId] page with messages from DB
-                window.history.replaceState(null, '', `/chat/${data.sessionId}`);
               } else if (data.type === "sources" && data.sources) {
                 currentSources = data.sources;
                 setPendingSources(data.sources);
@@ -164,7 +162,7 @@ export default function ChatPage() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setShowSessions(!showSessions)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-hover hover:text-sand-400 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-sm text-text-secondary hover:bg-bg-hover hover:text-primary-400 transition-colors"
                 title="المحادثات السابقة"
               >
                 <History className="h-4 w-4" />
@@ -214,8 +212,8 @@ export default function ChatPage() {
         <div className="flex-1 overflow-y-auto px-4 py-6">
           {messages.length === 0 && (
             <div className="text-center py-12 sm:py-20 opacity-0 animate-fade-up">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-sand-500/10 flex items-center justify-center mx-auto mb-5">
-                <GraduationCap className="h-8 w-8 sm:h-10 sm:w-10 text-sand-400" />
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-primary-500/10 flex items-center justify-center mx-auto mb-5">
+                <GraduationCap className="h-8 w-8 sm:h-10 sm:w-10 text-primary-400" />
               </div>
               <h2 className="text-lg sm:text-xl font-display font-bold text-text-primary mb-2">
                 أهلاً! أنا دفعة
@@ -225,24 +223,15 @@ export default function ChatPage() {
                 للحصول على إجابات أدق.
               </p>
               <div className="flex flex-wrap gap-2 justify-center px-2">
-                {(profile?.academicPath === "sciences"
-                  ? [
-                      "وضّح قانون كولوم واحسب القوة بين شحنتين",
-                      "ما هو الفرق بين التنفس الهوائي واللاهوائي؟",
-                      "اشرح تفاعلات الأكسدة والاختزال مع أمثلة",
-                      "حل: إذا كان جا(ه) = 0.6 أوجد جتا(ه)",
-                    ]
-                  : [
-                      "اشرح أسباب معركة كرري ونتائجها",
-                      "ما هي عوامل التعرية وأثرها على سطح الأرض؟",
-                      "وضّح خصائص المدرسة الكلاسيكية في الأدب العربي",
-                      "حل المعادلة: س² - 5س + 6 = 0",
-                    ]
-                ).map((q) => (
+                {[
+                  "اشرح لي قانون نيوتن الثاني",
+                  "ما هي أركان الإسلام؟",
+                  "حل المعادلة: 2x + 5 = 15",
+                ].map((q) => (
                   <button
                     key={q}
                     onClick={() => setInput(q)}
-                    className="px-3 py-2 border border-border rounded-full text-xs sm:text-sm text-text-secondary hover:border-sand-500/50 hover:text-sand-400 transition-colors"
+                    className="px-3 py-2 border border-border rounded-full text-xs sm:text-sm text-text-secondary hover:border-primary-500/50 hover:text-primary-400 transition-colors"
                   >
                     {q}
                   </button>
@@ -255,15 +244,15 @@ export default function ChatPage() {
             <div
               key={i}
               className={`mb-4 flex ${
-                msg.role === "user" ? "justify-end" : "justify-start"
+                msg.role === "user" ? "justify-start" : "justify-end"
               }`}
             >
               <div className="max-w-[90%] sm:max-w-[85%] md:max-w-[70%]">
                 <div
                   className={`rounded-2xl px-4 py-3 ${
                     msg.role === "user"
-                      ? "bg-sand-600 text-white rounded-bl-sm"
-                      : "bg-bg-card border border-border text-text-primary rounded-br-sm"
+                      ? "bg-primary-600 text-white rounded-br-sm"
+                      : "bg-bg-card border border-border text-text-primary rounded-bl-sm"
                   }`}
                 >
                   {msg.role === "assistant" ? (
@@ -288,7 +277,7 @@ export default function ChatPage() {
           ))}
 
           {loading && messages[messages.length - 1]?.role === "user" && (
-            <div className="flex justify-start mb-4">
+            <div className="flex justify-end mb-4">
               <div className="bg-bg-card border border-border rounded-2xl px-5 py-4">
                 <div className="loading-dots">
                   <span></span>
@@ -313,13 +302,13 @@ export default function ChatPage() {
                 e.key === "Enter" && !e.shiftKey && handleSend()
               }
               placeholder="اكتب سؤالك هنا..."
-              className="flex-1 min-w-0 px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-sand-500/40 focus:border-sand-600 outline-none placeholder-text-muted text-sm sm:text-base"
+              className="flex-1 min-w-0 px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-primary-500/40 focus:border-primary-600 outline-none placeholder-text-muted text-sm sm:text-base"
               disabled={loading}
             />
             <button
               onClick={handleSend}
               disabled={loading || !input.trim()}
-              className="shrink-0 px-4 py-3 bg-sand-500 text-bg rounded-xl hover:bg-sand-400 transition-all disabled:opacity-30"
+              className="shrink-0 px-4 py-3 btn-gradient rounded-xl transition-all disabled:opacity-30"
             >
               <Send className="h-5 w-5" />
             </button>

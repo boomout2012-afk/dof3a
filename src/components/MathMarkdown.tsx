@@ -96,7 +96,7 @@ export default function MathMarkdown({ content, className }: Props) {
     <div ref={ref} className={className || "prose prose-sm max-w-none"}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex]}
+        rehypePlugins={[[rehypeKatex, { strict: false, throwOnError: false }]]}
       >
         {normalized}
       </ReactMarkdown>
