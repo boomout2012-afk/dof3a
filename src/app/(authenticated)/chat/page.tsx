@@ -23,7 +23,7 @@ interface Message {
 
 export default function ChatPage() {
   const router = useRouter();
-  const { subjects } = useProfile();
+  const { subjects, profile } = useProfile();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -223,11 +223,20 @@ export default function ChatPage() {
                 للحصول على إجابات أدق.
               </p>
               <div className="flex flex-wrap gap-2 justify-center px-2">
-                {[
-                  "اشرح لي قانون نيوتن الثاني",
-                  "ما هي أركان الإسلام؟",
-                  "حل المعادلة: 2x + 5 = 15",
-                ].map((q) => (
+                {(profile?.academicPath === "sciences"
+                  ? [
+                      "وضّح قانون كولوم واحسب القوة بين شحنتين",
+                      "ما هو الفرق بين التنفس الهوائي واللاهوائي؟",
+                      "اشرح تفاعلات الأكسدة والاختزال مع أمثلة",
+                      "حل: إذا كان جا(ه) = 0.6 أوجد جتا(ه)",
+                    ]
+                  : [
+                      "اشرح أسباب معركة كرري ونتائجها",
+                      "ما هي عوامل التعرية وأثرها على سطح الأرض؟",
+                      "وضّح خصائص المدرسة الكلاسيكية في الأدب العربي",
+                      "حل المعادلة: س² - 5س + 6 = 0",
+                    ]
+                ).map((q) => (
                   <button
                     key={q}
                     onClick={() => setInput(q)}
