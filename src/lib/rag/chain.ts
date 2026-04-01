@@ -33,7 +33,13 @@ function buildUserPrompt(
     prompt += "---\n\n";
   }
 
-  prompt += `## سؤال الطالب الحالي:\n${question}`;
+  // Detect if question is primarily English — hint the model
+  const isEnglish = /^[a-zA-Z\s\d.,?!'"():\-;]{10,}/.test(question.trim());
+  if (isEnglish) {
+    prompt += `## Student's current question (in English — respond in English):\n${question}`;
+  } else {
+    prompt += `## سؤال الطالب الحالي:\n${question}`;
+  }
   return prompt;
 }
 
