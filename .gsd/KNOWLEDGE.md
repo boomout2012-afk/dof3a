@@ -81,5 +81,15 @@ Vercel Hobby plan blocks deployments when the git committer email doesn't match 
 ## K026 — Vercel serverless kills function after stream close — persist before controller.close()
 In a ReadableStream-based SSE route on Vercel, `controller.close()` signals the function is done and the runtime may kill it immediately. All Supabase writes (inserts, updates) MUST complete before `controller.close()` is called. The pattern: accumulate response text during streaming → run all DB operations → send a `{type: "persist", success}` SSE event → then `controller.close()`. This is the root cause of silent persistence failures in serverless streaming routes.
 
+## K028 — Gemini quiz JSON needs LaTeX backslash escaping before parse
+Gemini often outputs LaTeX in quiz JSON values — `\sin`, `\theta`, `\alpha`, `\pi`, etc. These are invalid JSON escape sequences. Before `JSON.parse()`, run: `cleaned.replace(/\\(?!["\\/bfnrtu])/g, "\\\\")` to double-escape any backslash not followed by a valid JSON escape character. This is a general pattern for any Gemini JSON output containing math/LaTeX content. Applied in integration test `parseQuizJSON` helper.
+
+## K029 — Integration test suite takes 20-30 min with live APIs
+The 51-test subject quality suite (17 subjects × 3 features) with 2s inter-test delay, retryWithBackoff, and 180s per-test timeout takes 20-30 minutes against live Gemini + Supabase. Rate limiting (429) is the main source of variance — retry backoff handles it but extends total runtime. Not suitable for CI without API mocking.
+
 ## K027 — gemini-2.5-flash thinking model returns multi-part responses
 `generateText()` in `GeminiProvider` reads only `parts[0].text` from the Gemini response. With `gemini-2.5-flash` (a thinking model), `parts[0]` is often a thinking part with `thought: true` and the actual text is in `parts[1]` or later. For scripts needing reliable long-form generation, call the REST API directly and concatenate all non-thought parts: `parts.filter(p => !p.thought).map(p => p.text).join('')`.
+
+
+## K030 — Post-generation validation beats prompt engineering for LLM output quality
+When you need the LLM to NOT produce certain patterns (orphan text references, metadata questions, malformed MCQs), explicit prompt instructions alone are unreliable — the LLM may comply 80-90% of the time but never 100%. A pure-function post-generation validator that rejects violations is more reliable and debuggable. Applied in quiz-validator.ts with 5 ordered rejection checks. The validator is cheap (string matching), deterministic, and logs rejections with reason codes for monitoring. Prompt instructions remain for best-effort avoidance, but the validator is the enforcement layer.
