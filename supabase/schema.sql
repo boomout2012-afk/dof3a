@@ -329,6 +329,39 @@ create policy "Users can update own progress"
   using (auth.uid() = user_id);
 
 -- =============================================================================
+-- USAGE LIMITS
+-- =============================================================================
+
+-- Usage limits: tunable daily caps per AI feature
+create table public.usage_limits (
+  feature text primary key check (feature in ('chat', 'quiz', 'guide')),
+  daily_limit integer not null default 20,
+  updated_at timestamptz not null default now()
+);
+
+-- Daily usage: per-user per-feature per-day counters
+create table public.daily_usage (
+  id uuid primary key default extensions.uuid_generate_v4(),
+  user_id uuid not null references auth.users on delete cascade,
+  feature text not null check (feature in ('chat', 'quiz', 'guide')),
+  usage_date date not null,
+  count integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique(user_id, feature, usage_date)
+);
+
+alter table public.usage_limits enable row level security;
+alter table public.daily_usage enable row level security;
+
+create policy "Authenticated users can read limits"
+  on public.usage_limits for select to authenticated using (true);
+
+create policy "Users can view own usage"
+  on public.daily_usage for select using (auth.uid() = user_id);
+
+-- RPC: check_and_increment_usage() defined in migrations/002_usage_limits.sql
+
+-- =============================================================================
 -- FUNCTIONS
 -- =============================================================================
 
