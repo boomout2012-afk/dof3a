@@ -15,13 +15,14 @@ interface Props {
 
 /**
  * Safety net: after markdown renders, scan DOM text nodes for unrendered LaTeX
- * and render them with KaTeX directly.
+ * and render them with KaTeX directly using the katex.render() DOM API.
  */
 function renderRemainingMath(element: HTMLElement) {
   const LATEX_RE = /\\(?:frac|sqrt|boxed|text|quad|pm|times|cdot|sum|int|left|right|Delta|alpha|beta|gamma|theta|pi|infty|leq|geq|neq|approx|Rightarrow|rightarrow|overline)/;
+  const SEGMENT_RE = /((?:[a-zA-Z0-9_{}^()\[\]=+\-*/.,\s]*\\[a-zA-Z]+(?:\{[^}]*\})*[a-zA-Z0-9_{}^()\[\]=+\-*/.,\s]*)+)/g;
 
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  const nodesToReplace: { node: Text; html: string }[] = [];
+  const nodesToReplace: { node: Text; replacement: HTMLElement | DocumentFragment }[] = [];
 
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
@@ -33,44 +34,64 @@ function renderRemainingMath(element: HTMLElement) {
     // Check if text contains unrendered LaTeX
     if (LATEX_RE.test(text)) {
       try {
-        // Try to render the whole text as math
-        const html = katex.renderToString(text.trim(), {
+        // Try to render the whole text as math using katex.render DOM API
+        const span = document.createElement("span");
+        katex.render(text.trim(), span, {
           throwOnError: false,
           displayMode: true,
           errorColor: "transparent",
         });
         // Only replace if KaTeX actually produced meaningful output
-        if (html && !html.includes("katex-error")) {
-          nodesToReplace.push({ node, html });
+        if (span.childNodes.length > 0 && !span.querySelector(".katex-error")) {
+          nodesToReplace.push({ node, replacement: span });
         }
       } catch {
         // Not valid LaTeX as a whole - try to find and replace segments
-        const segmentHtml = text.replace(
-          /((?:[a-zA-Z0-9_{}^()\[\]=+\-*/.,\s]*\\[a-zA-Z]+(?:\{[^}]*\})*[a-zA-Z0-9_{}^()\[\]=+\-*/.,\s]*)+)/g,
-          (match) => {
-            try {
-              return katex.renderToString(match.trim(), {
-                throwOnError: false,
-                displayMode: false,
-                errorColor: "transparent",
-              });
-            } catch {
-              return match;
-            }
+        const fragment = document.createDocumentFragment();
+        let lastIndex = 0;
+        let hasSegments = false;
+
+        let match: RegExpExecArray | null;
+        SEGMENT_RE.lastIndex = 0;
+        while ((match = SEGMENT_RE.exec(text)) !== null) {
+          // Add any plain text before this match
+          if (match.index > lastIndex) {
+            fragment.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
           }
-        );
-        if (segmentHtml !== text) {
-          nodesToReplace.push({ node, html: segmentHtml });
+
+          // Render the LaTeX segment into a span via katex.render DOM API
+          try {
+            const segSpan = document.createElement("span");
+            katex.render(match[0].trim(), segSpan, {
+              throwOnError: false,
+              displayMode: false,
+              errorColor: "transparent",
+            });
+            fragment.appendChild(segSpan);
+            hasSegments = true;
+          } catch {
+            // If render fails, keep as plain text
+            fragment.appendChild(document.createTextNode(match[0]));
+          }
+
+          lastIndex = match.index + match[0].length;
+        }
+
+        // Add any remaining text after the last match
+        if (lastIndex < text.length) {
+          fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+        }
+
+        if (hasSegments) {
+          nodesToReplace.push({ node, replacement: fragment });
         }
       }
     }
   }
 
-  // Apply replacements
-  for (const { node, html } of nodesToReplace) {
-    const span = document.createElement("span");
-    span.innerHTML = html;
-    node.parentNode?.replaceChild(span, node);
+  // Apply replacements using katex.render() DOM API only
+  for (const { node, replacement } of nodesToReplace) {
+    node.parentNode?.replaceChild(replacement, node);
   }
 }
 
