@@ -32,9 +32,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans:** 3 plans
 
 Plans:
-- [ ] 01-01-PLAN.md -- CVE patch, middleware Origin validation, requireAuth helper, Zod schemas
-- [ ] 01-02-PLAN.md -- Auth + Zod on AI generation endpoints (chat, quiz/generate, guide/generate, exams)
-- [ ] 01-03-PLAN.md -- Auth + Zod on remaining routes (quiz/submit, quiz/grade, progress, chat/sessions)
+- [x] 01-01-PLAN.md -- CVE patch, middleware Origin validation, requireAuth helper, Zod schemas
+- [x] 01-02-PLAN.md -- Auth + Zod on AI generation endpoints (chat, quiz/generate, guide/generate, exams)
+- [x] 01-03-PLAN.md -- Auth + Zod on remaining routes (quiz/submit, quiz/grade, progress, chat/sessions)
 
 ### Phase 2: Usage Limits Infrastructure
 **Goal**: The backend can track and enforce per-user daily usage caps on all AI features with no race conditions
