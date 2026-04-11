@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth/require-auth";
-import { chatSessionCreateSchema } from "@/lib/validations/chat-sessions";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { resolveSubjectId } from "@/lib/subjects";
 
 /**
@@ -9,10 +8,14 @@ import { resolveSubjectId } from "@/lib/subjects";
  * Joins subject info for display purposes.
  */
 export async function GET() {
-  // --- Auth enforcement ---
-  const auth = await requireAuth();
-  if (auth.error) return auth.error;
-  const { user, supabase } = auth;
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   const { data: sessions, error } = await supabase
     .from("chat_sessions")
@@ -37,21 +40,20 @@ export async function GET() {
  * Body: { subjectId?: string, title?: string }
  */
 export async function POST(req: NextRequest) {
-  // --- Auth enforcement ---
-  const auth = await requireAuth();
-  if (auth.error) return auth.error;
-  const { user, supabase } = auth;
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  // --- Input validation (API-02) ---
-  const body = await req.json().catch(() => null);
-  const parsed = chatSessionCreateSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
-      { status: 400 }
-    );
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const { subjectId, title } = parsed.data;
+
+  const body = await req.json();
+  const { subjectId, title } = body as {
+    subjectId?: string;
+    title?: string;
+  };
 
   // Resolve slug → UUID if provided
   let resolvedSubjectId: string | null = null;

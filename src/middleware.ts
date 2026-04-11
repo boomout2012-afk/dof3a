@@ -2,23 +2,6 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
-  // Origin header CSRF validation for mutating API requests
-  if (request.nextUrl.pathname.startsWith("/api/")) {
-    const method = request.method.toUpperCase();
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-      const origin = request.headers.get("origin");
-      if (origin) {
-        const url = new URL(request.url);
-        if (origin !== url.origin) {
-          return NextResponse.json(
-            { error: "Origin mismatch" },
-            { status: 403 }
-          );
-        }
-      }
-    }
-  }
-
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
