@@ -5,7 +5,8 @@ import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 
 export const maxDuration = 60;
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/require-auth";
+import { quizGenerateSchema } from "@/lib/validations/quiz";
 import { resolveSubjectId } from "@/lib/subjects";
 import { calculateFormatCounts, type QuestionType } from "@/lib/quiz-types";
 import { validateQuestions } from "@/lib/quiz-validator";
@@ -19,20 +20,21 @@ const DEFAULT_MAX_SCORE: Record<QuestionType, number> = {
 };
 
 export async function POST(req: NextRequest) {
-  const { subjectId, chapter, count = 5 } = await req.json();
+  // --- Auth enforcement (API-01) ---
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+  const { user, supabase } = auth;
 
-  if (!subjectId) {
+  // --- Input validation (API-02) ---
+  const body = await req.json().catch(() => null);
+  const parsed = quizGenerateSchema.safeParse(body);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Subject is required" },
+      { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
       { status: 400 }
     );
   }
-
-  // Auth check — unauthenticated users still get questions, just no DB persistence
-  const supabase = createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { subjectId, chapter, count } = parsed.data;
 
   try {
     // Determine per-type question counts for this subject (≥30% MCQ)
@@ -134,10 +136,10 @@ export async function POST(req: NextRequest) {
     // Cast back to the normalized route shape for DB access
     const validNormalized = validQuestions as unknown as typeof questions;
 
-    // Persist to DB if authenticated
+    // Persist to DB (user guaranteed by requireAuth)
     let quizId: string | undefined;
-    let persistenceStatus: 'saved' | 'failed' | 'anonymous' = user ? 'failed' : 'anonymous';
-    if (user) {
+    let persistenceStatus: 'saved' | 'failed' = 'failed';
+    {
       try {
         const resolvedSubjectId = await resolveSubjectId(subjectId);
 

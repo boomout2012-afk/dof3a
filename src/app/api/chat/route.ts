@@ -1,24 +1,27 @@
 import { NextRequest } from "next/server";
 import { ragChatStream } from "@/lib/rag/chain";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/require-auth";
+import { chatRequestSchema } from "@/lib/validations/chat";
 
 export const maxDuration = 60;
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function POST(req: NextRequest) {
-  const { message, subjectId, chatHistory, sessionId } = await req.json();
+  // --- Auth enforcement (API-01) ---
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+  const { user, supabase } = auth;
 
-  if (!message) {
-    return new Response(JSON.stringify({ error: "Message is required" }), {
-      status: 400,
-    });
+  // --- Input validation (API-02) ---
+  const body = await req.json().catch(() => null);
+  const parsed = chatRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return new Response(
+      JSON.stringify({ error: "Invalid input", details: parsed.error.flatten().fieldErrors }),
+      { status: 400 }
+    );
   }
-
-  // --- Auth + session setup ---
-  const supabase = createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { message, subjectId, chatHistory, sessionId } = parsed.data;
 
   // Resolve subject slug → UUID if provided
   let resolvedSubjectId: string | null = null;
@@ -30,7 +33,7 @@ export async function POST(req: NextRequest) {
   // Determine the session to persist into (only if authenticated)
   let activeSessionId: string | null = sessionId ?? null;
 
-  if (user && !activeSessionId) {
+  if (!activeSessionId) {
     // Auto-create a session titled from the first 50 chars of the message
     const title = message.length > 50 ? message.slice(0, 50) + "…" : message;
     const { data: newSession, error: createError } = await supabase
@@ -102,7 +105,7 @@ export async function POST(req: NextRequest) {
         // On Vercel serverless, the function is killed after controller.close(),
         // so all DB writes must complete before we close.
         let persistSuccess = false;
-        if (user && activeSessionId && fullResponseText) {
+        if (activeSessionId && fullResponseText) {
           try {
             // Insert user message
             const { error: userMsgError } = await supabase.from("chat_messages").insert({
@@ -152,7 +155,7 @@ export async function POST(req: NextRequest) {
             );
           }
         } else {
-          // No persistence needed (anon user or empty response) — treat as success
+          // No persistence needed (empty response or no session) — treat as success
           persistSuccess = true;
         }
 
@@ -177,7 +180,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
     console.error(
-      `[chat] stream error | user=${user?.id ?? "anon"} session=${activeSessionId ?? "none"} error=${errMsg}`
+      `[chat] stream error | user=${user.id} session=${activeSessionId ?? "none"} error=${errMsg}`
     );
     return new Response(
       JSON.stringify({ error: "Failed to generate response" }),
