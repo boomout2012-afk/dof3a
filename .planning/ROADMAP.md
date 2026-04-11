@@ -48,7 +48,7 @@ Plans:
 **Plans:** 2 plans
 
 Plans:
-- [ ] 02-01-PLAN.md -- SQL migration (tables, RPC, RLS, seed data) and TypeScript usage helper
+- [x] 02-01-PLAN.md -- SQL migration (tables, RPC, RLS, seed data) and TypeScript usage helper
 - [ ] 02-02-PLAN.md -- Route integration (wire checkUsage into chat, quiz, guide) and migration apply
 
 ### Phase 3: Usage UX & Rate Limiting
