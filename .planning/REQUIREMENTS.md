@@ -84,32 +84,32 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SEC-P01 | — | Pending |
-| SEC-P02 | — | Pending |
-| SEC-P03 | — | Pending |
-| API-01 | — | Pending |
-| API-02 | — | Pending |
-| API-03 | — | Pending |
-| API-04 | — | Pending |
-| USG-01 | — | Pending |
-| USG-02 | — | Pending |
-| USG-03 | — | Pending |
-| USG-04 | — | Pending |
-| USG-05 | — | Pending |
-| USG-06 | — | Pending |
-| AUTH-01 | — | Pending |
-| SAFE-01 | — | Pending |
-| SAFE-02 | — | Pending |
-| UX-01 | — | Pending |
-| UX-02 | — | Pending |
-| UX-03 | — | Pending |
-| UX-04 | — | Pending |
+| SEC-P01 | Phase 1 | Pending |
+| API-01 | Phase 1 | Pending |
+| API-02 | Phase 1 | Pending |
+| API-03 | Phase 1 | Pending |
+| USG-01 | Phase 2 | Pending |
+| USG-02 | Phase 2 | Pending |
+| USG-03 | Phase 2 | Pending |
+| USG-04 | Phase 2 | Pending |
+| USG-05 | Phase 3 | Pending |
+| USG-06 | Phase 3 | Pending |
+| API-04 | Phase 3 | Pending |
+| AUTH-01 | Phase 3 | Pending |
+| SEC-P02 | Phase 4 | Pending |
+| SEC-P03 | Phase 4 | Pending |
+| SAFE-01 | Phase 4 | Pending |
+| SAFE-02 | Phase 4 | Pending |
+| UX-01 | Phase 5 | Pending |
+| UX-02 | Phase 5 | Pending |
+| UX-03 | Phase 5 | Pending |
+| UX-04 | Phase 5 | Pending |
 
 **Coverage:**
 - v1 requirements: 20 total
-- Mapped to phases: 0
-- Unmapped: 20
+- Mapped to phases: 20
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-11*
-*Last updated: 2026-04-11 after initial definition*
+*Last updated: 2026-04-11 after roadmap creation*
