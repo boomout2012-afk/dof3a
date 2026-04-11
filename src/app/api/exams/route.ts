@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/require-auth";
 
 /**
  * GET /api/exams
@@ -8,11 +8,14 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
  *   - year: filter by exam year (integer)
  *   - subjectId: filter by subject UUID
  *
- * Exam papers are public to authenticated users (enforced by RLS).
+ * Exam papers are available to authenticated users only.
  * Returns { papers: ExamPaper[] } sorted by year desc, then title asc.
  */
 export async function GET(req: NextRequest) {
-  const supabase = createServerSupabaseClient();
+  // --- Auth enforcement (API-01) ---
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+  const { supabase } = auth;
 
   const { searchParams } = new URL(req.url);
   const yearParam = searchParams.get("year");
