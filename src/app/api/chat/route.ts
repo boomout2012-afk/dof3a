@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ragChatStream } from "@/lib/rag/chain";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { chatRequestSchema } from "@/lib/validations/chat";
+import { checkUsage } from "@/lib/usage";
 
 export const maxDuration = 60;
 import { resolveSubjectId } from "@/lib/subjects";
@@ -22,6 +23,20 @@ export async function POST(req: NextRequest) {
     );
   }
   const { message, subjectId, chatHistory, sessionId } = parsed.data;
+
+  // --- Usage limit check (USG-04) ---
+  const usage = await checkUsage(supabase, user.id, "chat");
+  if (!usage.allowed) {
+    return new Response(
+      JSON.stringify({
+        error: "daily_limit_reached",
+        message: "وصلت للحد اليومي للمحادثات",
+        remaining: 0,
+        dailyLimit: usage.dailyLimit,
+      }),
+      { status: 429, headers: { "Content-Type": "application/json" } }
+    );
+  }
 
   // Resolve subject slug → UUID if provided
   let resolvedSubjectId: string | null = null;

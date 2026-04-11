@@ -7,6 +7,7 @@ import { SUBJECTS } from "@/lib/constants";
 export const maxDuration = 60;
 import { requireAuth } from "@/lib/auth/require-auth";
 import { quizGenerateSchema } from "@/lib/validations/quiz";
+import { checkUsage } from "@/lib/usage";
 import { resolveSubjectId } from "@/lib/subjects";
 import { calculateFormatCounts, type QuestionType } from "@/lib/quiz-types";
 import { validateQuestions } from "@/lib/quiz-validator";
@@ -35,6 +36,20 @@ export async function POST(req: NextRequest) {
     );
   }
   const { subjectId, chapter, count } = parsed.data;
+
+  // --- Usage limit check (USG-04) ---
+  const usage = await checkUsage(supabase, user.id, "quiz");
+  if (!usage.allowed) {
+    return NextResponse.json(
+      {
+        error: "daily_limit_reached",
+        message: "وصلت للحد اليومي للاختبارات",
+        remaining: 0,
+        dailyLimit: usage.dailyLimit,
+      },
+      { status: 429 }
+    );
+  }
 
   try {
     // Determine per-type question counts for this subject (≥30% MCQ)

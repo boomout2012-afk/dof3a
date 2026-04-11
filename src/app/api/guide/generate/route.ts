@@ -7,6 +7,7 @@ import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { guideGenerateSchema } from "@/lib/validations/guide";
+import { checkUsage } from "@/lib/usage";
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function POST(req: NextRequest) {
@@ -25,6 +26,20 @@ export async function POST(req: NextRequest) {
     );
   }
   const { subjectId, topic, chapter } = parsed.data;
+
+  // --- Usage limit check (USG-04) ---
+  const usage = await checkUsage(supabase, user.id, "guide");
+  if (!usage.allowed) {
+    return NextResponse.json(
+      {
+        error: "daily_limit_reached",
+        message: "وصلت للحد اليومي للملخصات",
+        remaining: 0,
+        dailyLimit: usage.dailyLimit,
+      },
+      { status: 429 }
+    );
+  }
 
   try {
     let contextTexts: string[] = [];
