@@ -60,8 +60,11 @@ Plans:
   2. When a student exceeds their daily limit, they see a branded Arabic page explaining the limit and when it resets
   3. Rapid repeated requests from a single IP to auth or AI routes are throttled before reaching the application
   4. Password creation enforces strength rules consistent with Supabase auth settings
-**Plans**: TBD
-**UI hint**: yes
+**Plans:** 2 plans
+
+Plans:
+- [ ] 03-01-PLAN.md -- Usage summary API, credits display component, limit-exceeded page, page wiring
+- [ ] 03-02-PLAN.md -- IP-based rate limiting in middleware and password strength validation on signup
 
 ### Phase 4: Security Headers & Content Safety
 **Goal**: The application sends proper security headers on every response and renders math content without innerHTML XSS vectors, with prompt injection defenses in place
@@ -100,6 +103,6 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5
 |-------|----------------|--------|-----------|
 | 1. CVE Patch & API Auth Lockdown | 0/3 | Planned | - |
 | 2. Usage Limits Infrastructure | 0/2 | Planned | - |
-| 3. Usage UX & Rate Limiting | 0/TBD | Not started | - |
+| 3. Usage UX & Rate Limiting | 0/2 | Planned | - |
 | 4. Security Headers & Content Safety | 0/2 | Planned | - |
 | 5. UX Polish & Launch Readiness | 0/TBD | Not started | - |
