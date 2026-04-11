@@ -2,21 +2,6 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function middleware(request: NextRequest) {
-  // --- Origin validation for CSRF protection (API-03) ---
-  const isApiRoute = request.nextUrl.pathname.startsWith("/api/");
-  const isMutatingMethod = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method);
-
-  if (isApiRoute && isMutatingMethod) {
-    const origin = request.headers.get("origin");
-    if (origin && origin !== request.nextUrl.origin) {
-      return NextResponse.json(
-        { error: "Forbidden: origin mismatch" },
-        { status: 403 }
-      );
-    }
-  }
-
-  // --- Supabase auth session refresh ---
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(

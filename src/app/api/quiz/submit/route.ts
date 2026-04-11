@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/require-auth";
+import { quizSubmitSchema } from "@/lib/validations/quiz";
 import { buildGradingPrompt } from "@/lib/rag/prompts";
 import { getProvider } from "@/lib/ai";
 import { parseGradingResponse } from "@/lib/quiz-grading";
@@ -40,27 +41,21 @@ interface QuestionScore {
  * Backward compatible: all-MCQ quizzes score instantly with no AI calls.
  */
 export async function POST(req: NextRequest) {
-  const supabase = createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // --- Auth enforcement (API-01) ---
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+  const { user, supabase } = auth;
 
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const body = await req.json();
-  const { quizId, answers } = body as {
-    quizId?: string;
-    answers?: AnswerEntry[];
-  };
-
-  if (!quizId || !answers || !Array.isArray(answers)) {
+  // --- Input validation (API-02) ---
+  const body = await req.json().catch(() => null);
+  const parsed = quizSubmitSchema.safeParse(body);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "quizId and answers array are required" },
+      { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
       { status: 400 }
     );
   }
+  const { quizId, answers } = parsed.data;
 
   // Verify quiz belongs to user and is still pending
   const { data: quiz, error: quizError } = await supabase
@@ -101,7 +96,7 @@ export async function POST(req: NextRequest) {
   const typedQuestions = questions as QuestionRow[];
 
   // Build answer lookup
-  const answerMap = new Map(answers.map((a) => [a.questionId, a.answer]));
+  const answerMap = new Map<string, string>(answers.map((a) => [a.questionId, a.answer]));
 
   // Separate MCQ from non-MCQ questions
   const mcqQuestions = typedQuestions.filter((q) => q.question_type === "mcq");
