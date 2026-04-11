@@ -1,42 +1,24 @@
 import { NextRequest } from "next/server";
 import { ragChatStream } from "@/lib/rag/chain";
-import { requireAuth } from "@/lib/auth/require-auth";
-import { chatRequestSchema } from "@/lib/validations/chat";
-import { checkUsage } from "@/lib/usage";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function POST(req: NextRequest) {
-  // --- Auth enforcement (API-01) ---
-  const auth = await requireAuth();
-  if (auth.error) return auth.error;
-  const { user, supabase } = auth;
+  const { message, subjectId, chatHistory, sessionId } = await req.json();
 
-  // --- Input validation (API-02) ---
-  const body = await req.json().catch(() => null);
-  const parsed = chatRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return new Response(
-      JSON.stringify({ error: "Invalid input", details: parsed.error.flatten().fieldErrors }),
-      { status: 400 }
-    );
+  if (!message) {
+    return new Response(JSON.stringify({ error: "Message is required" }), {
+      status: 400,
+    });
   }
-  const { message, subjectId, chatHistory, sessionId } = parsed.data;
 
-  // --- Usage limit check (USG-04) ---
-  const usage = await checkUsage(supabase, user.id, "chat");
-  if (!usage.allowed) {
-    return new Response(
-      JSON.stringify({
-        error: "daily_limit_reached",
-        message: "وصلت للحد اليومي للمحادثات",
-        remaining: 0,
-        dailyLimit: usage.dailyLimit,
-      }),
-      { status: 429, headers: { "Content-Type": "application/json" } }
-    );
-  }
+  // --- Auth + session setup ---
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   // Resolve subject slug → UUID if provided
   let resolvedSubjectId: string | null = null;
@@ -48,7 +30,7 @@ export async function POST(req: NextRequest) {
   // Determine the session to persist into (only if authenticated)
   let activeSessionId: string | null = sessionId ?? null;
 
-  if (!activeSessionId) {
+  if (user && !activeSessionId) {
     // Auto-create a session titled from the first 50 chars of the message
     const title = message.length > 50 ? message.slice(0, 50) + "…" : message;
     const { data: newSession, error: createError } = await supabase
@@ -120,7 +102,7 @@ export async function POST(req: NextRequest) {
         // On Vercel serverless, the function is killed after controller.close(),
         // so all DB writes must complete before we close.
         let persistSuccess = false;
-        if (activeSessionId && fullResponseText) {
+        if (user && activeSessionId && fullResponseText) {
           try {
             // Insert user message
             const { error: userMsgError } = await supabase.from("chat_messages").insert({
@@ -170,7 +152,7 @@ export async function POST(req: NextRequest) {
             );
           }
         } else {
-          // No persistence needed (empty response or no session) — treat as success
+          // No persistence needed (anon user or empty response) — treat as success
           persistSuccess = true;
         }
 
@@ -195,7 +177,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
     console.error(
-      `[chat] stream error | user=${user.id} session=${activeSessionId ?? "none"} error=${errMsg}`
+      `[chat] stream error | user=${user?.id ?? "anon"} session=${activeSessionId ?? "none"} error=${errMsg}`
     );
     return new Response(
       JSON.stringify({ error: "Failed to generate response" }),

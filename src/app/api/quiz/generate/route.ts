@@ -5,9 +5,7 @@ import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 
 export const maxDuration = 60;
-import { requireAuth } from "@/lib/auth/require-auth";
-import { quizGenerateSchema } from "@/lib/validations/quiz";
-import { checkUsage } from "@/lib/usage";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { resolveSubjectId } from "@/lib/subjects";
 import { calculateFormatCounts, type QuestionType } from "@/lib/quiz-types";
 import { validateQuestions } from "@/lib/quiz-validator";
@@ -21,35 +19,20 @@ const DEFAULT_MAX_SCORE: Record<QuestionType, number> = {
 };
 
 export async function POST(req: NextRequest) {
-  // --- Auth enforcement (API-01) ---
-  const auth = await requireAuth();
-  if (auth.error) return auth.error;
-  const { user, supabase } = auth;
+  const { subjectId, chapter, count = 5 } = await req.json();
 
-  // --- Input validation (API-02) ---
-  const body = await req.json().catch(() => null);
-  const parsed = quizGenerateSchema.safeParse(body);
-  if (!parsed.success) {
+  if (!subjectId) {
     return NextResponse.json(
-      { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
+      { error: "Subject is required" },
       { status: 400 }
     );
   }
-  const { subjectId, chapter, count } = parsed.data;
 
-  // --- Usage limit check (USG-04) ---
-  const usage = await checkUsage(supabase, user.id, "quiz");
-  if (!usage.allowed) {
-    return NextResponse.json(
-      {
-        error: "daily_limit_reached",
-        message: "وصلت للحد اليومي للاختبارات",
-        remaining: 0,
-        dailyLimit: usage.dailyLimit,
-      },
-      { status: 429 }
-    );
-  }
+  // Auth check — unauthenticated users still get questions, just no DB persistence
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   try {
     // Determine per-type question counts for this subject (≥30% MCQ)
@@ -151,10 +134,10 @@ export async function POST(req: NextRequest) {
     // Cast back to the normalized route shape for DB access
     const validNormalized = validQuestions as unknown as typeof questions;
 
-    // Persist to DB (user guaranteed by requireAuth)
+    // Persist to DB if authenticated
     let quizId: string | undefined;
-    let persistenceStatus: 'saved' | 'failed' = 'failed';
-    {
+    let persistenceStatus: 'saved' | 'failed' | 'anonymous' = user ? 'failed' : 'anonymous';
+    if (user) {
       try {
         const resolvedSubjectId = await resolveSubjectId(subjectId);
 

@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth/require-auth";
-import { progressPostSchema } from "@/lib/validations/progress";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function GET() {
-  // --- Auth enforcement ---
-  const auth = await requireAuth();
-  if (auth.error) return auth.error;
-  const { user, supabase } = auth;
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   // Get activity log (last 20)
   const { data: activities } = await supabase
@@ -36,21 +39,16 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  // --- Auth enforcement ---
-  const auth = await requireAuth();
-  if (auth.error) return auth.error;
-  const { user, supabase } = auth;
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  // --- Input validation (API-02) ---
-  const body = await req.json().catch(() => null);
-  const parsed = progressPostSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
-      { status: 400 }
-    );
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const { activityType, subjectId, title, metadata } = parsed.data;
+
+  const { activityType, subjectId, title, metadata } = await req.json();
 
   // Resolve slug → UUID if needed (e.g. "math" → actual UUID)
   const resolvedSubjectId = subjectId
@@ -87,7 +85,7 @@ export async function POST(req: NextRequest) {
       if (activityType === "chat") updates.total_chats = (existing.total_chats || 0) + 1;
       if (activityType === "quiz") updates.total_quizzes = (existing.total_quizzes || 0) + 1;
       if (activityType === "guide") updates.total_guides = (existing.total_guides || 0) + 1;
-      if (activityType === "quiz" && metadata?.score !== undefined && typeof metadata.score === "number") {
+      if (activityType === "quiz" && metadata?.score !== undefined) {
         const prevTotal = (existing.total_quizzes || 0);
         const prevAvg = existing.avg_quiz_score || 0;
         updates.avg_quiz_score = ((prevAvg * prevTotal) + metadata.score) / (prevTotal + 1);
@@ -101,7 +99,7 @@ export async function POST(req: NextRequest) {
         total_chats: activityType === "chat" ? 1 : 0,
         total_quizzes: activityType === "quiz" ? 1 : 0,
         total_guides: activityType === "guide" ? 1 : 0,
-        avg_quiz_score: typeof metadata?.score === "number" ? metadata.score : 0,
+        avg_quiz_score: metadata?.score || 0,
       });
     }
   }
