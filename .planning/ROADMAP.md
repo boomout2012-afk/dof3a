@@ -29,7 +29,12 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. Hitting any AI endpoint (chat, quiz, guide) without a valid session returns 401
   3. Every API route rejects malformed input with a 400 error (Zod validation)
   4. Requests with mismatched or missing Origin header are rejected by middleware
-**Plans**: TBD
+**Plans:** 3 plans
+
+Plans:
+- [ ] 01-01-PLAN.md -- CVE patch, middleware Origin validation, requireAuth helper, Zod schemas
+- [ ] 01-02-PLAN.md -- Auth + Zod on AI generation endpoints (chat, quiz/generate, guide/generate, exams)
+- [ ] 01-03-PLAN.md -- Auth + Zod on remaining routes (quiz/submit, quiz/grade, progress, chat/sessions)
 
 ### Phase 2: Usage Limits Infrastructure
 **Goal**: The backend can track and enforce per-user daily usage caps on all AI features with no race conditions
@@ -85,7 +90,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. CVE Patch & API Auth Lockdown | 0/TBD | Not started | - |
+| 1. CVE Patch & API Auth Lockdown | 0/3 | Planned | - |
 | 2. Usage Limits Infrastructure | 0/TBD | Not started | - |
 | 3. Usage UX & Rate Limiting | 0/TBD | Not started | - |
 | 4. Security Headers & Content Safety | 0/TBD | Not started | - |
