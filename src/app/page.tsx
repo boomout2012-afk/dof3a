@@ -206,7 +206,10 @@ export default function LandingPage() {
             <GraduationCap className="h-4 w-4 text-primary-400" />
             <span className="font-display font-bold text-text-primary text-sm">دفعة</span>
           </div>
-          <p className="text-text-muted text-xs">لطلاب الشهادة السودانية {new Date().getFullYear()}</p>
+          <div className="flex items-center gap-4">
+            <Link href="/privacy" className="text-text-muted text-xs hover:text-primary-400 transition-colors">سياسة الخصوصية</Link>
+            <p className="text-text-muted text-xs">لطلاب الشهادة السودانية {new Date().getFullYear()}</p>
+          </div>
         </div>
       </footer>
     </div>
