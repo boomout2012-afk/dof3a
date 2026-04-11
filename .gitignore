@@ -65,3 +65,6 @@ tmp/
 
 # MCP config (contains secrets)
 .mcp.json
+
+# ── GSD baseline (auto-generated) ──
+.gsd-id
