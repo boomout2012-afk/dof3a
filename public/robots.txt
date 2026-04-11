@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /chat
+Disallow: /quiz
+Disallow: /guides
+Disallow: /exams
+Disallow: /progress
+Disallow: /settings
+Disallow: /onboarding
+Disallow: /limit-reached
+Disallow: /api/
+
+Sitemap: https://dof3a.vercel.app/sitemap.xml
