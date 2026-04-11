@@ -72,7 +72,11 @@ Plans:
   2. A Content-Security-Policy-Report-Only header is present with unsafe-inline allowance for KaTeX, and reports are collectible
   3. MathMarkdown component uses katex.render DOM API instead of dangerouslySetInnerHTML
   4. System prompts include injection guardrails that prevent the AI from ignoring its role or leaking system instructions
-**Plans**: TBD
+**Plans:** 2 plans
+
+Plans:
+- [ ] 04-01-PLAN.md -- Security headers (HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) and CSP report-only in next.config.js
+- [ ] 04-02-PLAN.md -- MathMarkdown innerHTML XSS fix (katex.render DOM API) and prompt injection guardrails on all system prompts
 
 ### Phase 5: UX Polish & Launch Readiness
 **Goal**: The remaining UX issues are resolved and standard web hygiene pages are in place for a professional public launch
@@ -97,5 +101,5 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5
 | 1. CVE Patch & API Auth Lockdown | 0/3 | Planned | - |
 | 2. Usage Limits Infrastructure | 0/2 | Planned | - |
 | 3. Usage UX & Rate Limiting | 0/TBD | Not started | - |
-| 4. Security Headers & Content Safety | 0/TBD | Not started | - |
+| 4. Security Headers & Content Safety | 0/2 | Planned | - |
 | 5. UX Polish & Launch Readiness | 0/TBD | Not started | - |
