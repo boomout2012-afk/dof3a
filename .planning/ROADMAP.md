@@ -45,7 +45,11 @@ Plans:
   2. A `daily_usage` counter table tracks per-user feature usage and auto-resets daily
   3. The `check_and_increment_usage` RPC atomically checks and increments usage (concurrent calls never exceed the cap)
   4. All AI API routes call usage checking before processing and return 429 when the daily cap is reached
-**Plans**: TBD
+**Plans:** 2 plans
+
+Plans:
+- [ ] 02-01-PLAN.md -- SQL migration (tables, RPC, RLS, seed data) and TypeScript usage helper
+- [ ] 02-02-PLAN.md -- Route integration (wire checkUsage into chat, quiz, guide) and migration apply
 
 ### Phase 3: Usage UX & Rate Limiting
 **Goal**: Students see how many daily credits they have left and get a clear Arabic page when limits are exceeded, while IP-based throttling protects auth and AI routes from brute-force abuse
@@ -91,7 +95,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. CVE Patch & API Auth Lockdown | 0/3 | Planned | - |
-| 2. Usage Limits Infrastructure | 0/TBD | Not started | - |
+| 2. Usage Limits Infrastructure | 0/2 | Planned | - |
 | 3. Usage UX & Rate Limiting | 0/TBD | Not started | - |
 | 4. Security Headers & Content Safety | 0/TBD | Not started | - |
 | 5. UX Polish & Launch Readiness | 0/TBD | Not started | - |
