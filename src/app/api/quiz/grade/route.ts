@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/require-auth";
+import { quizGradeSchema } from "@/lib/validations/quiz";
 import { buildGradingPrompt } from "@/lib/rag/prompts";
 
 export const maxDuration = 60;
@@ -33,27 +34,20 @@ interface GradeResult {
  * with error feedback but don't break the batch.
  */
 export async function POST(req: NextRequest) {
-  const supabase = createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // --- Auth enforcement (API-01) ---
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
 
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const body = await req.json();
-  const { questions, subjectSlug } = body as {
-    questions?: GradeQuestionInput[];
-    subjectSlug?: string;
-  };
-
-  if (!questions || !Array.isArray(questions) || questions.length === 0) {
+  // --- Input validation (API-02) ---
+  const body = await req.json().catch(() => null);
+  const parsed = quizGradeSchema.safeParse(body);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "questions array is required and must not be empty" },
+      { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
       { status: 400 }
     );
   }
+  const { questions, subjectSlug } = parsed.data;
 
   const results: GradeResult[] = [];
   const provider = getProvider();

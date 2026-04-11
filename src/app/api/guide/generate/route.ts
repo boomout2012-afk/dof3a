@@ -5,24 +5,41 @@ import { buildStudyGuidePrompt } from "@/lib/rag/prompts";
 export const maxDuration = 60;
 import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/require-auth";
+import { guideGenerateSchema } from "@/lib/validations/guide";
+import { checkUsage } from "@/lib/usage";
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function POST(req: NextRequest) {
-  const { subjectId, topic, chapter } = await req.json();
+  // --- Auth enforcement (API-01) ---
+  const auth = await requireAuth();
+  if (auth.error) return auth.error;
+  const { user, supabase } = auth;
 
-  if (!subjectId || !topic) {
+  // --- Input validation (API-02) ---
+  const body = await req.json().catch(() => null);
+  const parsed = guideGenerateSchema.safeParse(body);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Subject and topic are required" },
+      { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
       { status: 400 }
     );
   }
+  const { subjectId, topic, chapter } = parsed.data;
 
-  // Auth check — unauthenticated users still get content, just no DB persistence
-  const supabase = createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // --- Usage limit check (USG-04) ---
+  const usage = await checkUsage(supabase, user.id, "guide");
+  if (!usage.allowed) {
+    return NextResponse.json(
+      {
+        error: "daily_limit_reached",
+        message: "وصلت للحد اليومي للملخصات",
+        remaining: 0,
+        dailyLimit: usage.dailyLimit,
+      },
+      { status: 429 }
+    );
+  }
 
   try {
     let contextTexts: string[] = [];
@@ -52,10 +69,10 @@ export async function POST(req: NextRequest) {
     const prompt = buildStudyGuidePrompt(contextTexts, topic, subjectId);
     const content = await getProvider().generateText(prompt);
 
-    // Persist to DB if authenticated
+    // Persist to DB (user guaranteed by requireAuth)
     let guideId: string | undefined;
-    let persistenceStatus: 'saved' | 'failed' | 'anonymous' = user ? 'failed' : 'anonymous';
-    if (user) {
+    let persistenceStatus: 'saved' | 'failed' = 'failed';
+    {
       try {
         const resolvedSubjectId = await resolveSubjectId(subjectId);
 
