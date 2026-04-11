@@ -1,21 +1,48 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function middleware(request: NextRequest) {
-  // Origin header CSRF validation for mutating API requests
-  if (request.nextUrl.pathname.startsWith("/api/")) {
-    const method = request.method.toUpperCase();
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-      const origin = request.headers.get("origin");
-      if (origin) {
-        const url = new URL(request.url);
-        if (origin !== url.origin) {
-          return NextResponse.json(
-            { error: "Origin mismatch" },
-            { status: 403 }
-          );
+  // --- IP Rate Limiting (API-04) ---
+  const rateLimitedPrefixes = [
+    "/api/chat",
+    "/api/quiz",
+    "/api/guide",
+    "/api/usage",
+    "/auth/login",
+    "/auth/signup",
+    "/auth/callback",
+  ];
+  const isRateLimited = rateLimitedPrefixes.some((prefix) =>
+    request.nextUrl.pathname.startsWith(prefix)
+  );
+
+  if (isRateLimited) {
+    // Use x-forwarded-for (Vercel sets this), fall back to x-real-ip, then "unknown"
+    const forwarded = request.headers.get("x-forwarded-for");
+    const ip =
+      forwarded?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      "unknown";
+
+    // Different limits for auth vs AI routes
+    const isAuthRoute = request.nextUrl.pathname.startsWith("/auth/");
+    const config = isAuthRoute
+      ? { windowMs: 15 * 60 * 1000, maxRequests: 10 } // Auth: 10 requests per 15 min
+      : { windowMs: 60 * 1000, maxRequests: 20 }; // AI: 20 requests per minute
+
+    const result = rateLimit(ip, config);
+    if (result.limited) {
+      return NextResponse.json(
+        {
+          error: "Too many requests",
+          message: "طلبات كثيرة جداً، حاول بعد شوية",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(result.retryAfter) },
         }
-      }
+      );
     }
   }
 
