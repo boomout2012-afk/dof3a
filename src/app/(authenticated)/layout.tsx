@@ -100,7 +100,7 @@ function AuthenticatedLayoutInner({
   const isUserPage = isActive("/progress") || isActive("/settings");
 
   return (
-    <div className="h-screen flex flex-col bg-bg overflow-hidden">
+    <div className="h-dvh flex flex-col bg-bg overflow-hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
       {/* ── Header ── */}
       <header className="shrink-0 glass border-b border-border z-50">
         <div className="px-4 py-3 flex items-center justify-between">
