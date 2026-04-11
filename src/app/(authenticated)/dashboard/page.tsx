@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import Confetti from "@/components/Confetti";
+import UsageCredits from "@/components/dashboard/UsageCredits";
 
 const quickActions = [
   {
@@ -101,6 +102,10 @@ export default function DashboardPage() {
         </p>
       </div>
 
+      <div className="mb-6 sm:mb-8 opacity-0 animate-fade-up stagger-1">
+        <UsageCredits />
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-6 sm:mb-8">
         {quickActions.map((action, i) => {
           const Icon = action.icon;
@@ -109,7 +114,7 @@ export default function DashboardPage() {
               key={action.href}
               href={action.href}
               className={`glass rounded-2xl p-4 sm:p-6 hover:bg-bg-hover transition-all group card-hover-lift opacity-0 animate-fade-up stagger-${
-                i + 1
+                i + 2
               }`}
             >
               <div className="flex items-start justify-between">
@@ -134,7 +139,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Redesigned Tip of the Day */}
-      <div className="relative overflow-hidden rounded-2xl opacity-0 animate-fade-up stagger-5">
+      <div className="relative overflow-hidden rounded-2xl opacity-0 animate-fade-up stagger-6">
         {/* Gradient background */}
         <div className="absolute inset-0 bg-gradient-to-l from-primary-500/20 via-accent-500/10 to-primary-600/20" />
         <div className="absolute inset-0 geo-pattern opacity-50" />

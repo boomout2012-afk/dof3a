@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useProfile } from "@/contexts/UserProfileContext";
 import {
   BookOpen,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import MathMarkdown from "@/components/MathMarkdown";
 import Link from "next/link";
+import UsageCredits from "@/components/dashboard/UsageCredits";
 
 /* ---------- types ---------- */
 
@@ -30,6 +32,7 @@ type Tab = "generate" | "saved";
 /* ---------- component ---------- */
 
 export default function GuidesPage() {
+  const router = useRouter();
   const { subjects } = useProfile();
 
   /* generate state */
@@ -59,6 +62,10 @@ export default function GuidesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subjectId: selectedSubject, topic }),
       });
+      if (res.status === 429) {
+        router.push("/limit-reached?feature=guide");
+        return;
+      }
       const data = await res.json();
       setGuide(data.content || "");
       setGuideId(data.guideId ?? null);
@@ -152,6 +159,11 @@ export default function GuidesPage() {
       {/* ===== GENERATE TAB ===== */}
       {tab === "generate" && (
         <>
+          {/* Usage credits */}
+          <div className="mb-4">
+            <UsageCredits filter="guide" />
+          </div>
+
           {!guide && !loading && (
             <div className="glass rounded-2xl p-8 opacity-0 animate-fade-up">
               <h2 className="text-lg font-display font-bold text-text-primary mb-6">

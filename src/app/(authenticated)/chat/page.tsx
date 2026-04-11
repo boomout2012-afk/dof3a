@@ -14,6 +14,7 @@ import {
 import MathMarkdown from "@/components/MathMarkdown";
 import CitationCard, { type Citation } from "@/components/chat/CitationCard";
 import ChatSessions from "@/components/chat/ChatSessions";
+import UsageCredits from "@/components/dashboard/UsageCredits";
 
 interface Message {
   role: "user" | "assistant";
@@ -68,6 +69,10 @@ export default function ChatPage() {
         }),
       });
 
+      if (response.status === 429) {
+        router.push("/limit-reached?feature=chat");
+        return;
+      }
       if (!response.ok) throw new Error("Failed to get response");
 
       const reader = response.body?.getReader();
@@ -206,6 +211,11 @@ export default function ChatPage() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Usage credits */}
+        <div className="shrink-0 px-4 pt-3">
+          <UsageCredits filter="chat" />
         </div>
 
         {/* Messages — scrollable, fills remaining space */}

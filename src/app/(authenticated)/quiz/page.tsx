@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useProfile } from "@/contexts/UserProfileContext";
 import MathMarkdown from "@/components/MathMarkdown";
 import QuestionRenderer from "@/components/quiz/QuestionRenderer";
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { fireConfettiBurst } from "@/components/Confetti";
+import UsageCredits from "@/components/dashboard/UsageCredits";
 
 /* ---------- types ---------- */
 
@@ -65,6 +67,7 @@ interface QuizHistoryEntry {
 type Tab = "quiz" | "history";
 
 export default function QuizPage() {
+  const router = useRouter();
   const { subjects } = useProfile();
 
   /* quiz state */
@@ -116,6 +119,10 @@ export default function QuizPage() {
           count: selectedCount,
         }),
       });
+      if (res.status === 429) {
+        router.push("/limit-reached?feature=quiz");
+        return;
+      }
       if (!res.ok) throw new Error("generate failed");
       const data = await res.json();
       // Normalize: ensure every question has a type, defaulting to 'mcq'
@@ -337,6 +344,11 @@ export default function QuizPage() {
       {/* ===== QUIZ TAB ===== */}
       {tab === "quiz" && (
         <>
+          {/* Usage credits */}
+          <div className="mb-4">
+            <UsageCredits filter="quiz" />
+          </div>
+
           {/* Subject Selection + Topic + Length */}
           {questions.length === 0 && !loading && (
             <div className="glass rounded-2xl p-8 opacity-0 animate-fade-up">
