@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import type { GeneratedQuestion, GeneratedMCQ } from "@/lib/quiz-types";
+import { SUBJECT_CURRICULUM_MAP } from "@/lib/rag/prompts";
 
 /** Reasons a question can be rejected. */
 export type RejectionReason =
@@ -18,7 +19,8 @@ export type RejectionReason =
   | "extraction_from_absent_text"
   | "book_metadata_question"
   | "invalid_mcq_options"
-  | "empty_question";
+  | "empty_question"
+  | "off_syllabus";
 
 export interface RejectedQuestion {
   question: GeneratedQuestion;
@@ -70,14 +72,24 @@ const BOOK_METADATA_PATTERNS = [
  * Validates an array of generated questions, partitioning them into valid
  * questions and rejected questions with reasons.
  *
+ * When `subjectSlug` is provided, also checks that each question's declared
+ * `topic` fuzzy-matches one of the subject's keyTopics (off_syllabus check).
+ *
  * Checks are applied in order; a question is rejected on the first match.
  */
-export function validateQuestions(questions: GeneratedQuestion[]): ValidationResult {
+export function validateQuestions(
+  questions: GeneratedQuestion[],
+  subjectSlug?: string
+): ValidationResult {
+  const keyTopics = subjectSlug
+    ? SUBJECT_CURRICULUM_MAP[subjectSlug]?.keyTopics ?? []
+    : [];
+
   const valid: GeneratedQuestion[] = [];
   const rejected: RejectedQuestion[] = [];
 
   for (const q of questions) {
-    const reason = getFirstRejectionReason(q);
+    const reason = getFirstRejectionReason(q, keyTopics);
     if (reason) {
       rejected.push({ question: q, reason });
     } else {
@@ -92,7 +104,49 @@ export function validateQuestions(questions: GeneratedQuestion[]): ValidationRes
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-function getFirstRejectionReason(q: GeneratedQuestion): RejectionReason | null {
+/**
+ * Normalize Arabic text for fuzzy matching: collapse alef variants,
+ * remove tashkeel (diacritics), normalize taa marbouta.
+ */
+function normalizeArabic(text: string): string {
+  return text
+    // Collapse alef variants (أ إ آ ٱ) → ا
+    .replace(/[\u0623\u0625\u0622\u0671]/g, "\u0627")
+    // Remove tashkeel (diacritics U+064B–U+065F)
+    .replace(/[\u064B-\u065F]/g, "")
+    // Normalize taa marbouta → haa
+    .replace(/\u0629/g, "\u0647")
+    .trim();
+}
+
+/**
+ * Check whether a declared topic fuzzy-matches any of the subject's keyTopics.
+ * Uses normalized Arabic substring matching in both directions.
+ */
+function topicMatchesAnyKey(topic: string, keyTopics: string[]): boolean {
+  const normTopic = normalizeArabic(topic).toLowerCase();
+  if (!normTopic) return false;
+
+  for (const key of keyTopics) {
+    const normKey = normalizeArabic(key).toLowerCase();
+    // Either the topic contains the key or the key contains the topic
+    if (normTopic.includes(normKey) || normKey.includes(normTopic)) {
+      return true;
+    }
+    // Also check word-level overlap: if ≥50% of key words appear in topic
+    const keyWords = normKey.split(/\s+/).filter((w) => w.length > 2);
+    if (keyWords.length > 0) {
+      const matchCount = keyWords.filter((w) => normTopic.includes(w)).length;
+      if (matchCount / keyWords.length >= 0.5) return true;
+    }
+  }
+  return false;
+}
+
+function getFirstRejectionReason(
+  q: GeneratedQuestion,
+  keyTopics: string[]
+): RejectionReason | null {
   const text = q.question;
 
   // 1. Empty question text
@@ -133,6 +187,14 @@ function getFirstRejectionReason(q: GeneratedQuestion): RejectionReason | null {
       }
     }
   }
+
+  // 6. Off-syllabus check — only when keyTopics are provided
+  if (keyTopics.length > 0 && q.topic) {
+    if (!topicMatchesAnyKey(q.topic, keyTopics)) {
+      return "off_syllabus";
+    }
+  }
+  // If no topic field or no keyTopics, skip this check (graceful fallback)
 
   return null;
 }

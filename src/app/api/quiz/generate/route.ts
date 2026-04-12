@@ -108,6 +108,7 @@ export async function POST(req: NextRequest) {
 
       return {
         type: qType,
+        topic: (q.topic || undefined) as string | undefined,
         question: (q.question || q.question_text || "") as string,
         options: isMCQ
           ? ((q.options || {}) as Record<string, string>)
@@ -131,7 +132,8 @@ export async function POST(req: NextRequest) {
     // Cast through GeneratedQuestion[] for the validator, then back to the route's
     // uniform normalized shape for DB persistence.
     const { valid: validQuestions, rejected } = validateQuestions(
-      questions as unknown as import("@/lib/quiz-types").GeneratedQuestion[]
+      questions as unknown as import("@/lib/quiz-types").GeneratedQuestion[],
+      subjectId
     );
 
     if (rejected.length > 0) {

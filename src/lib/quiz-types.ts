@@ -144,6 +144,8 @@ export function calculateFormatCounts(
 interface GeneratedQuestionBase {
   question: string;
   explanation: string;
+  /** The keyTopic this question addresses (declared by LLM, validated post-generation) */
+  topic?: string;
 }
 
 /** MCQ — traditional A/B/C/D with a single correct letter */

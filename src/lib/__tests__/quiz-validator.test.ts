@@ -270,6 +270,61 @@ describe("validateQuestions", () => {
     });
   });
 
+  // ------ off_syllabus ------
+
+  describe("off_syllabus", () => {
+    it("passes an on-topic Physics question", () => {
+      const q = makeMCQ({
+        question: "ما هو قانون نيوتن الثاني؟",
+        topic: "قوانين نيوتن",
+      } as Partial<GeneratedMCQ>);
+      const { valid, rejected } = validateQuestions([q], "physics");
+      expect(valid).toHaveLength(1);
+      expect(rejected).toHaveLength(0);
+    });
+
+    it("rejects an off-topic Physics question", () => {
+      const q = makeMCQ({
+        question: "ما هي عاصمة السودان؟",
+        topic: "الجغرافيا السياسية",
+      } as Partial<GeneratedMCQ>);
+      const { valid, rejected } = validateQuestions([q], "physics");
+      expect(valid).toHaveLength(0);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].reason).toBe("off_syllabus");
+    });
+
+    it("handles alef/hamza normalization in topic matching", () => {
+      // "الأحماض" with hamza vs keyTopic "الأحماض والقواعد والأملاح"
+      const q = makeShortAnswer({
+        question: "عرّف الأحماض",
+        topic: "الاحماض والقواعد والاملاح",
+      } as Partial<GeneratedShortAnswer>);
+      const { valid, rejected } = validateQuestions([q], "chemistry");
+      expect(valid).toHaveLength(1);
+      expect(rejected).toHaveLength(0);
+    });
+
+    it("falls back to pass when topic field is empty/missing", () => {
+      const q = makeMCQ({ question: "ما هو العدد الذري؟" });
+      // No topic field — should pass (graceful fallback)
+      const { valid, rejected } = validateQuestions([q], "chemistry");
+      expect(valid).toHaveLength(1);
+      expect(rejected).toHaveLength(0);
+    });
+
+    it("skips off_syllabus check when no subjectSlug provided", () => {
+      const q = makeMCQ({
+        question: "ما هي عاصمة السودان؟",
+        topic: "الجغرافيا السياسية",
+      } as Partial<GeneratedMCQ>);
+      // No subjectSlug — should pass (no keyTopics to check against)
+      const { valid, rejected } = validateQuestions([q]);
+      expect(valid).toHaveLength(1);
+      expect(rejected).toHaveLength(0);
+    });
+  });
+
   // ------ Priority / ordering ------
 
   describe("rejection priority", () => {

@@ -1,7 +1,6 @@
 import type { QuestionType } from "@/lib/quiz-types";
 import {
   CHAT_SYSTEM_PROMPT_EN, QUIZ_GENERATION_PROMPT_EN, STUDY_GUIDE_PROMPT_EN, GRADING_PROMPT_EN,
-  CHAT_SYSTEM_PROMPT_FR, QUIZ_GENERATION_PROMPT_FR, STUDY_GUIDE_PROMPT_FR, GRADING_PROMPT_FR,
 } from "./prompts-i18n";
 
 // ---------------------------------------------------------------------------
@@ -49,6 +48,8 @@ export interface SubjectCurriculumMeta {
   pedagogicalNotes: string;
   /** Whether LaTeX math formatting instructions should be reinforced */
   latexHeavy: boolean;
+  /** Override instruction injected into prompts (e.g. Arabic-first L2 subjects) */
+  instructionOverride?: string;
 }
 
 /**
@@ -328,6 +329,8 @@ export const SUBJECT_CURRICULUM_MAP: Record<string, SubjectCurriculumMeta> = {
     pedagogicalNotes:
       "مادة لغوية تحتاج ممارسة القراءة والكتابة. أسئلة القواعد تُختبر بالتطبيق. يجب التدريب على كتابة الرسائل وملء الاستمارات بالفرنسية.",
     latexHeavy: false,
+    instructionOverride:
+      "هذه مادة اللغة الفرنسية — الشرح والتعليمات بالعربية، مع تضمين المصطلحات والمفردات والنصوص الفرنسية داخل الإجابة. المعلم السوداني يشرح القواعد الفرنسية بالعربية ثم يعطي أمثلة بالفرنسية. اتبع نفس الأسلوب: التعليمات والتوضيح بالعربية، والأمثلة والتمارين والمصطلحات بالفرنسية.",
   },
 
   // Shared elective
@@ -356,13 +359,9 @@ export const SUBJECT_CURRICULUM_MAP: Record<string, SubjectCurriculumMeta> = {
 /** Subjects whose exams are in English. */
 const ENGLISH_SUBJECT_SLUGS = new Set(["english", "english_literature"]);
 
-/** Subjects whose exams are in French. */
-const FRENCH_SUBJECT_SLUGS = new Set(["french"]);
-
 /** Determine the output language for a subject. */
-export function getPromptLanguage(subjectSlug?: string): "ar" | "en" | "fr" {
+export function getPromptLanguage(subjectSlug?: string): "ar" | "en" {
   if (subjectSlug && ENGLISH_SUBJECT_SLUGS.has(subjectSlug)) return "en";
-  if (subjectSlug && FRENCH_SUBJECT_SLUGS.has(subjectSlug)) return "fr";
   return "ar";
 }
 
@@ -577,21 +576,28 @@ function getSubjectAddendum(slug: string | undefined, promptType: PromptType): s
   if (lang === "en") {
     switch (promptType) {
       case "chat": sections.push("## Subject-specific instructions:", `- Exam format: ${meta.examFormat}`, `- Textbook structure: ${meta.textbookStructure}`, `- Pedagogy: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Key topics: ${meta.keyTopics.join(", ")}`); break;
-      case "quiz": sections.push("## Subject-specific question guidelines:", `- Exam format: ${meta.examFormat}`, `- Pedagogy: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Focus on: ${meta.keyTopics.join(", ")}`); break;
+      case "quiz": {
+        sections.push("## Subject-specific question guidelines:", `- Exam format: ${meta.examFormat}`, `- Pedagogy: ${meta.pedagogicalNotes}`);
+        if (meta.keyTopics.length > 0) {
+          sections.push("", "## Mandatory constraint — allowed topics only:");
+          sections.push("The allowed topics for this subject are exclusively:");
+          meta.keyTopics.forEach((t, i) => sections.push(`${i + 1}. ${t}`));
+          sections.push("", '**Each question MUST include a "topic" field** containing the topic name from the list above that the question addresses.');
+          sections.push("**Do NOT create questions about topics not in the list above.**");
+        }
+        break;
+      }
       case "guide": sections.push("## Subject-specific guidelines:", `- Structure: ${meta.textbookStructure}`, `- Exam format: ${meta.examFormat}`, `- Pedagogy: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Key topics: ${meta.keyTopics.join(", ")}`); break;
       case "grading": sections.push("## Subject-specific grading guidelines:", `- Exam format: ${meta.examFormat}`, `- Pedagogy: ${meta.pedagogicalNotes}`); break;
     }
     return sections.join("\n");
   }
 
-  if (lang === "fr") {
-    switch (promptType) {
-      case "chat": sections.push("## Instructions sp\u00e9cifiques \u00e0 la mati\u00e8re:", `- Format d'examen: ${meta.examFormat}`, `- Structure: ${meta.textbookStructure}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Sujets cl\u00e9s: ${meta.keyTopics.join(", ")}`); break;
-      case "quiz": sections.push("## Consignes sp\u00e9cifiques:", `- Format d'examen: ${meta.examFormat}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Concentrez-vous sur: ${meta.keyTopics.join(", ")}`); break;
-      case "guide": sections.push("## Consignes de la mati\u00e8re:", `- Structure: ${meta.textbookStructure}`, `- Format d'examen: ${meta.examFormat}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); if (meta.keyTopics.length > 0) sections.push(`- Sujets cl\u00e9s: ${meta.keyTopics.join(", ")}`); break;
-      case "grading": sections.push("## Consignes de correction:", `- Format d'examen: ${meta.examFormat}`, `- P\u00e9dagogie: ${meta.pedagogicalNotes}`); break;
-    }
-    return sections.join("\n");
+  // Inject instructionOverride at the top if present (e.g. French L2 Arabic-first)
+  if (meta.instructionOverride) {
+    sections.push(`## تعليمات خاصة بأسلوب التدريس:`);
+    sections.push(meta.instructionOverride);
+    sections.push("");
   }
 
   switch (promptType) {
@@ -614,7 +620,11 @@ function getSubjectAddendum(slug: string | undefined, promptType: PromptType): s
       sections.push(`- نمط الامتحان: ${meta.examFormat}`);
       sections.push(`- المنهجية: ${meta.pedagogicalNotes}`);
       if (meta.keyTopics.length > 0) {
-        sections.push(`- ركّز الأسئلة على: ${meta.keyTopics.join("، ")}`);
+        sections.push(`\n## قيد إلزامي — المواضيع المسموحة فقط:`);
+        sections.push(`المواضيع المسموحة لهذه المادة هي حصراً:`);
+        meta.keyTopics.forEach((t, i) => sections.push(`${i + 1}. ${t}`));
+        sections.push(`\n**يجب** أن يتضمن كل سؤال حقل "topic" يحتوي على اسم الموضوع من القائمة أعلاه الذي يتعلق به السؤال.`);
+        sections.push(`**ممنوع** إنشاء أسئلة عن مواضيع غير موجودة في القائمة أعلاه.`);
       }
       if (meta.latexHeavy) {
         sections.push("- هذه مادة حسابية — تأكد من كتابة كل المعادلات بصيغة LaTeX بين علامات $.");
@@ -658,6 +668,7 @@ function getSubjectAddendum(slug: string | undefined, promptType: PromptType): s
 const FORMAT_SCHEMA: Record<QuestionType, string> = {
   mcq: `{
     "type": "mcq",
+    "topic": "اسم الموضوع من القائمة المسموحة",
     "question": "نص السؤال",
     "options": { "A": "الخيار الأول", "B": "الخيار الثاني", "C": "الخيار الثالث", "D": "الخيار الرابع" },
     "correctAnswer": "A",
@@ -665,12 +676,14 @@ const FORMAT_SCHEMA: Record<QuestionType, string> = {
   }`,
   short_answer: `{
     "type": "short_answer",
+    "topic": "اسم الموضوع من القائمة المسموحة",
     "question": "نص السؤال",
     "modelAnswer": "الإجابة النموذجية المختصرة",
     "explanation": "شرح الإجابة"
   }`,
   essay: `{
     "type": "essay",
+    "topic": "اسم الموضوع من القائمة المسموحة",
     "question": "نص السؤال",
     "modelAnswer": "الإجابة النموذجية الكاملة",
     "rubric": ["معيار 1", "معيار 2"],
@@ -678,6 +691,7 @@ const FORMAT_SCHEMA: Record<QuestionType, string> = {
   }`,
   calculation: `{
     "type": "calculation",
+    "topic": "اسم الموضوع من القائمة المسموحة",
     "question": "نص السؤال",
     "modelAnswer": "الإجابة النهائية مع الوحدات",
     "steps": ["الخطوة 1: كتابة القانون", "الخطوة 2: التعويض", "الخطوة 3: الحل"],
@@ -698,7 +712,7 @@ const FORMAT_LABEL: Record<QuestionType, string> = {
  * Accepts a map from question type to count (e.g. `{ mcq: 2, calculation: 2, short_answer: 1 }`).
  * Used to fill the `{format_instructions}` placeholder in QUIZ_GENERATION_PROMPT.
  */
-export function getQuizFormatInstructions(formatCounts: Record<QuestionType, number>, lang: "ar" | "en" | "fr" = "ar"): string {
+export function getQuizFormatInstructions(formatCounts: Record<QuestionType, number>, lang: "ar" | "en" = "ar"): string {
   const types = (Object.keys(formatCounts) as QuestionType[]).filter(
     (t) => formatCounts[t] > 0
   );
@@ -709,7 +723,6 @@ export function getQuizFormatInstructions(formatCounts: Record<QuestionType, num
     const fmt = types[0];
     const count = formatCounts[fmt];
     if (lang === "en") return `Create ${count} questions of type "${fmt}" (${FORMAT_LABEL[fmt]}).\n\nRequired format:\n${FORMAT_SCHEMA[fmt]}`;
-    if (lang === "fr") return `Cr\u00e9ez ${count} questions de type "${fmt}" (${FORMAT_LABEL[fmt]}).\n\nFormat requis:\n${FORMAT_SCHEMA[fmt]}`;
     return `أنشئ ${count} أسئلة بنوع "${fmt}" (${FORMAT_LABEL[fmt]}).
 
 الشكل المطلوب لكل سؤال:
@@ -761,7 +774,7 @@ export function buildChatPrompt(
     .join("\n\n---\n\n");
 
   const addendum = getSubjectAddendum(subjectSlug, "chat");
-  const template = lang === "en" ? CHAT_SYSTEM_PROMPT_EN : lang === "fr" ? CHAT_SYSTEM_PROMPT_FR : CHAT_SYSTEM_PROMPT;
+  const template = lang === "en" ? CHAT_SYSTEM_PROMPT_EN : CHAT_SYSTEM_PROMPT;
 
   return template
     .replace("{subject_section}", addendum)
@@ -785,7 +798,7 @@ export function buildQuizPrompt(
   const addendum = getSubjectAddendum(subjectSlug, "quiz");
   const effectiveFormatCounts = formatCounts ?? ({ mcq: count } as Record<QuestionType, number>);
   const formatInstructions = getQuizFormatInstructions(effectiveFormatCounts, lang);
-  const template = lang === "en" ? QUIZ_GENERATION_PROMPT_EN : lang === "fr" ? QUIZ_GENERATION_PROMPT_FR : QUIZ_GENERATION_PROMPT;
+  const template = lang === "en" ? QUIZ_GENERATION_PROMPT_EN : QUIZ_GENERATION_PROMPT;
 
   let prompt = template
     .replace("{subject_section}", addendum)
@@ -818,7 +831,7 @@ export function buildStudyGuidePrompt(
   const lang = getPromptLanguage(subjectSlug);
   const context = contextChunks.join("\n\n---\n\n");
   const addendum = getSubjectAddendum(subjectSlug, "guide");
-  const template = lang === "en" ? STUDY_GUIDE_PROMPT_EN : lang === "fr" ? STUDY_GUIDE_PROMPT_FR : STUDY_GUIDE_PROMPT;
+  const template = lang === "en" ? STUDY_GUIDE_PROMPT_EN : STUDY_GUIDE_PROMPT;
 
   return template
     .replace("{subject_section}", addendum)
@@ -840,7 +853,7 @@ export function buildGradingPrompt(params: {
   const lang = getPromptLanguage(params.subjectSlug);
   const addendum = getSubjectAddendum(params.subjectSlug, "grading");
   const maxScoreStr = String(params.maxScore ?? 2);
-  const template = lang === "en" ? GRADING_PROMPT_EN : lang === "fr" ? GRADING_PROMPT_FR : GRADING_PROMPT;
+  const template = lang === "en" ? GRADING_PROMPT_EN : GRADING_PROMPT;
 
   return template
     .replace("{subject_section}", addendum)

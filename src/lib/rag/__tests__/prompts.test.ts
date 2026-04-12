@@ -5,6 +5,7 @@ import {
   buildStudyGuidePrompt,
   buildGradingPrompt,
   getQuizFormatInstructions,
+  getPromptLanguage,
   ChunkWithMeta,
   CHAT_SYSTEM_PROMPT,
   STUDY_GUIDE_PROMPT,
@@ -467,5 +468,59 @@ describe("buildQuizPrompt format-aware", () => {
     expect(result).not.toContain("{format_instructions}");
     // Should contain the essay schema
     expect(result).toContain('"type": "essay"');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// French L2 Arabic-first prompt routing (M008/S02)
+// ---------------------------------------------------------------------------
+
+describe("French L2 Arabic-first prompts", () => {
+  it("getPromptLanguage returns 'ar' for French subject", () => {
+    expect(getPromptLanguage("french")).toBe("ar");
+  });
+
+  it("getPromptLanguage still returns 'en' for English subjects", () => {
+    expect(getPromptLanguage("english")).toBe("en");
+    expect(getPromptLanguage("english_literature")).toBe("en");
+  });
+
+  it("getPromptLanguage returns 'ar' for Arabic subjects", () => {
+    expect(getPromptLanguage("physics")).toBe("ar");
+    expect(getPromptLanguage("arabic")).toBe("ar");
+    expect(getPromptLanguage()).toBe("ar");
+  });
+
+  it("buildQuizPrompt for French produces Arabic output with instructionOverride", () => {
+    const result = buildQuizPrompt(["contexte de test"], 5, "french");
+    // Should use Arabic quiz template (contains Arabic text)
+    expect(result).toContain("توجيهات خاصة بنمط أسئلة هذه المادة");
+    // Should contain the instructionOverride about Arabic-first French teaching
+    expect(result).toContain("اللغة الفرنسية");
+    expect(result).toContain("بالعربية");
+    // Should NOT contain French template markers
+    expect(result).not.toContain("Consignes");
+    expect(result).not.toContain("Créez");
+  });
+
+  it("buildChatPrompt for French produces Arabic output with instructionOverride", () => {
+    const chunks: ChunkWithMeta[] = [
+      { content: "contenu de test", chapter: "Unité 1", pageNumber: 5 },
+    ];
+    const result = buildChatPrompt(chunks, "french");
+    // Should use Arabic chat template
+    expect(result).toContain("تعليمات خاصة بالمادة");
+    // Should contain instructionOverride
+    expect(result).toContain("اللغة الفرنسية");
+    // Should NOT contain French template markers
+    expect(result).not.toContain("Votre identité");
+    expect(result).not.toContain("Répondez");
+  });
+
+  it("French SUBJECT_CURRICULUM_MAP entry has instructionOverride", () => {
+    const meta = SUBJECT_CURRICULUM_MAP["french"];
+    expect(meta).toBeDefined();
+    expect(meta.instructionOverride).toBeDefined();
+    expect(meta.instructionOverride).toContain("الفرنسية");
   });
 });
