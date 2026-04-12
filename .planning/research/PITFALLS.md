@@ -1,287 +1,325 @@
 # Domain Pitfalls
 
-**Domain:** Security hardening, usage limits, and mobile UX for a Next.js 14 + Supabase AI education app
+**Domain:** Past paper libraries, AI-generated exam solutions, exam-aligned quizzes, and bilingual French content for a Sudanese Certificate education app
 **Researched:** 2026-04-11
+**Milestone:** v1.1 Exam Alignment & Past Papers
 
 ---
 
 ## Critical Pitfalls
 
-Mistakes that cause rewrites, security breaches, or cost blowouts.
+Mistakes that cause rewrites, data loss, student harm, or cost blowouts.
 
-### Pitfall 1: CSP Breaks KaTeX Math Rendering
+### Pitfall 1: Google Drive Download Links Break Silently
 
-**What goes wrong:** Adding a strict Content-Security-Policy header (as recommended by audit finding SEC-07) blocks KaTeX inline styles, breaking all math rendering across chat, quizzes, and study guides. The app uses `rehype-katex` and a custom `MathMarkdown` component that relies on KaTeX's inline `style` attributes. A strict CSP with `style-src 'self'` silently kills every equation without visible errors -- students see broken or missing formulas.
+**What goes wrong:** The existing `exam_papers` table stores Google Drive `uc?export=download` URLs for all 36 past papers (see `seed-exam-papers.sql`). These links break without warning when: (a) Google changes the download endpoint (already happened -- migrated to `drive.usercontent.google.com`), (b) files exceed ~40MB and trigger a virus scan confirmation page instead of downloading, (c) the Drive account owner's storage quota is exceeded or the account is suspended, or (d) Google rate-limits downloads from a single file ID when many students download simultaneously.
 
-**Why it happens:** The security audit recommends adding CSP headers to `next.config.js`, and standard CSP templates disallow inline styles. KaTeX generates HTML with inline `style` attributes (for positioning, sizing, spacing of math glyphs). This is a known, unresolved KaTeX architectural issue (KaTeX/KaTeX#4096). Developers copy-paste CSP configs from security guides without testing against their rendering pipeline.
+**Why it happens:** The `uc?export=download` URL format is undocumented and unofficial. Google has already changed the endpoint once (to `drive.usercontent.google.com/download`). The current seed SQL uses the old format. For files over ~100MB, Google returns an HTML confirmation page instead of the file binary, which means the browser shows an HTML page when students click "Download."
 
-**Consequences:** Every math-heavy subject (Physics, Chemistry, Mathematics) becomes unusable. Students see raw LaTeX source or blank spaces where equations should be. The `renderRemainingMath` fallback in `MathMarkdown.tsx` (which uses `span.innerHTML = html`) also violates strict CSP.
+**Consequences:** Students click "Download" and get nothing, an HTML error page, or a virus scan warning. Since the app stores only `file_url` with no fallback, broken links mean the entire past papers feature is dead. There is no health check, no monitoring, and no way to know links are broken until students report it. Student trust in the app erodes immediately -- a past papers library that does not deliver papers is worse than no library at all.
 
 **Prevention:**
-- The CSP `style-src` directive MUST include `'unsafe-inline'` as long as KaTeX is the math renderer. This is a deliberate security tradeoff documented in the codebase.
-- Alternatively, use nonce-based CSP via Next.js middleware (generate nonce per request, pass to KaTeX). This is complex but possible with Next.js App Router's experimental CSP support.
-- Test CSP changes by loading a Physics quiz page and verifying equations render. Automate this with a visual regression test.
-- The `renderRemainingMath` function in `MathMarkdown.tsx` sets `.innerHTML` directly -- this will also be blocked by CSP. If nonce-based CSP is used, this fallback must be rewritten to use DOM APIs instead.
+- Do NOT rely on Google Drive direct download links as the primary download mechanism in production. Use them only as the upstream source for ingestion.
+- Host paper PDFs in Supabase Storage (1 GB free tier). Each Sudan Certificate paper is typically 2-10 pages (500KB-3MB). With 36 papers across 3 years, total storage is approximately 30-60MB -- well within the 1GB free limit.
+- If Supabase Storage is not viable, use a Vercel API route that proxies the download: `/api/papers/[id]/download` fetches from Drive server-side and streams to the client. This hides the fragile Drive URL from the user and allows retry logic with the `confirm=t` parameter for large files.
+- Add a `storage_provider` column to `exam_papers` (enum: `google_drive`, `supabase_storage`, `external_url`) so migration between providers is a data change, not a code change.
+- Implement a periodic health check (a Supabase edge function or manual script) that HEAD-requests each `file_url` and flags broken links.
 
-**Detection:** After adding security headers, open any chat response containing `\frac{}{}` or `\sqrt{}` notation. If equations appear as raw text, CSP is blocking KaTeX.
+**Detection:** Open the app's past papers page and click every download link. If any link opens a Google Drive HTML page instead of downloading a PDF, the link format is stale.
 
-**Phase mapping:** Must be addressed in the same phase as SEC-07 (security headers). Do not ship headers without testing math rendering.
+**Warning signs during development:** Tests pass locally because Drive links work from your IP, but fail for users in Sudan due to Google's regional rate limiting or network restrictions.
 
-**Confidence:** HIGH -- verified from KaTeX issue tracker and codebase inspection of `MathMarkdown.tsx`.
+**Phase:** Must be addressed in the first phase when building the papers library UI. The storage strategy determines everything else.
+
+**Confidence:** HIGH -- the `seed-exam-papers.sql` file uses `docs.google.com/uc?export=download` URLs confirmed to be fragile. Google Drive issue tracker confirms the endpoint change (issue #319531488).
 
 ---
 
-### Pitfall 2: Usage Limit Race Condition Allows Cost Overruns
+### Pitfall 2: AI-Generated Exam Solutions Contain Wrong Answers Students Trust
 
-**What goes wrong:** Per-user daily usage limits implemented with a "check then increment" pattern in Supabase allow concurrent requests to bypass limits. User sends 5 chat requests simultaneously; all 5 pass the limit check before any increment lands, resulting in 5 Gemini API calls instead of the intended cap.
+**What goes wrong:** The milestone plans AI-generated solutions for papers without official solutions. Gemini generates confident, well-formatted answers that are mathematically wrong, use the wrong formula, skip steps, or apply concepts from a different curriculum. Students memorize these wrong answers and reproduce them in the real exam.
 
-**Why it happens:** The project plans to store usage counters in a Supabase config/usage table (PROJECT.md: "Usage limits stored in Supabase table"). A naive implementation reads the current count, checks against the limit, then increments -- three separate operations with no atomicity guarantee. On Vercel's serverless architecture, concurrent requests from the same user hit separate function instances with no shared state.
+**Why it happens:** Gemini (and all LLMs) hallucinate on multi-step math and physics problems. Research shows AI-generated exam answers contain errors that students would not make -- applying formulas incorrectly, dropping negative signs, misinterpreting Arabic scientific terms, or confusing Sudanese curriculum conventions with other countries' curricula. The existing quiz generation already mitigates this with a `validateQuestions()` post-filter, but solution generation is a harder problem: there is no automated way to check if a 5-step physics derivation is correct.
 
-**Consequences:** A determined user (or a script) can exhaust the entire Gemini API budget by firing many parallel requests. On a free-tier Supabase plan, this also burns through connection pool limits. The whole point of usage limits (API cost protection) is defeated.
+**Specific risks for Dof3a:**
+- **Math/Physics calculations:** Gemini may produce plausible-looking but wrong intermediate steps. A sign error in a physics calculation (e.g., force direction) produces an answer that looks correct but is 100% wrong.
+- **Chemistry equations:** Gemini may generate unbalanced equations or incorrect organic chemistry reaction mechanisms specific to the Sudanese curriculum.
+- **Arabic mathematical terminology:** The model may confuse Arabic math terms (e.g., using Egyptian Arabic terminology instead of Sudanese curriculum terminology).
+- **French subject solutions:** Generating solutions in the bilingual Arabic+French format required for French exams compounds the error risk -- grammatical errors in French answers that a Sudanese teacher would catch but Gemini does not.
+
+**Consequences:** Students trust AI solutions because the app is their study assistant. Wrong solutions directly cause wrong exam answers. Unlike a quiz (which is practice), an "official solution" carries implied authority. This is the highest student-harm risk in the milestone.
 
 **Prevention:**
-- Use a single atomic Postgres function: `SELECT increment_and_check_limit(user_id, 'chat', daily_limit)` that does `UPDATE ... SET count = count + 1 WHERE count < limit RETURNING count`. If no row is returned, the limit was reached. This is a single atomic SQL operation.
-- The RPC function should use `FOR UPDATE` row-level locking to prevent concurrent updates to the same user's counter.
-- Include the increment INSIDE the same transaction that initiates the AI call, not before it. If the AI call fails, the counter should still be incremented (to prevent retry-abuse) or use a "pending" state that resolves.
-- Never check the limit in application code (JavaScript) and then call the database separately.
+- Mark ALL AI-generated solutions with a prominent, untoggleable disclaimer: "This solution was generated by AI and may contain errors. Verify with your teacher." Do not bury this in small text.
+- Add a `solution_source` column to `exam_papers`: `official` | `ai_generated` | `community`. Display the source prominently in the UI. Students must know which solutions are verified.
+- For math/physics/chemistry, use chain-of-thought prompting with explicit step validation: prompt Gemini to first state the law/formula, then substitute values, then compute. This makes errors more detectable.
+- Implement a "Report Error" button on each AI solution. Store reports in a `solution_reports` table. Prioritize fixing solutions that multiple students flag.
+- Do NOT generate solutions for all papers at build time. Generate on-demand when a student requests a solution, and cache the result. This avoids publishing 36 papers worth of unchecked solutions on day one.
+- Consider having a small group of volunteer teachers (or the project maintainer) verify AI solutions for the most popular subjects (Math, Physics, Chemistry) before publishing.
 
-**Detection:** Load-test the chat endpoint with 10 concurrent requests from the same user when the limit is set to 5. If more than 5 succeed, the implementation is vulnerable.
+**Detection:** After generating a solution for a math or physics paper, manually solve 2-3 questions from the paper yourself and compare. If the AI answer differs, investigate which is wrong.
 
-**Phase mapping:** Core to the usage limits implementation. Must be the first thing built and tested.
+**Warning signs during development:** The AI solution "looks right" but you did not actually verify the calculation. This is the most dangerous state.
 
-**Confidence:** HIGH -- this is a well-known distributed systems problem, and the codebase confirms no existing rate limiting exists (CONCERNS.md: "No Rate Limiting on API Endpoints").
+**Phase:** Must have the disclaimer and source-tracking from the very first implementation. Error reporting can follow in a later phase. Manual verification of high-stakes subjects should happen before launch.
+
+**Confidence:** HIGH -- AI math error rates are well-documented. Penn State research shows faculty can create exam questions that AI consistently answers incorrectly. Gemini's known LaTeX formatting issues compound this.
 
 ---
 
-### Pitfall 3: Unauthenticated AI Endpoints Burn Budget Without Limits
+### Pitfall 3: Exam Paper Ingestion Corrupts RAG Quality
 
-**What goes wrong:** The `/api/chat` and `/api/quiz/generate` routes currently serve AI responses to unauthenticated users. Adding per-user usage limits only gates authenticated users, while anonymous users have unlimited access to the Gemini API.
+**What goes wrong:** Ingesting past exam papers into the RAG pipeline (a milestone goal) contaminates the knowledge base. The RAG retriever returns exam questions as "context" when students ask study questions, and the AI then parrots exam questions instead of explaining concepts. Quiz generation pulls exam questions as context and regenerates the same questions verbatim -- students think they are getting fresh practice but are just memorizing past papers without understanding.
 
-**Why it happens:** The current code explicitly allows this pattern. In `chat/route.ts` (line 27-28): auth failure does not return 401 -- it continues without persistence. In `quiz/generate/route.ts` (line 31): "unauthenticated users still get questions, just no DB persistence." The audit finding SEC-10 only mentions per-user limits, so developers may implement limits only for logged-in users and miss the anonymous path entirely.
+**Why it happens:** The current ingestion pipeline (`scripts/ingest.ts`) treats all documents identically: extract text, chunk, embed, store. Exam papers have a fundamentally different structure from textbooks -- they contain questions, not explanations. When a student asks "explain electromagnetic induction," the retriever may return a 2021 physics exam question about electromagnetic induction (high similarity!) instead of the textbook explanation. The `match_chunks()` function uses pure cosine similarity with no document-type weighting.
 
-**Consequences:** Anyone can call `/api/chat` or `/api/quiz/generate` without logging in, consuming Gemini API credits with zero tracking or limits. A single curl command in a loop can drain the API budget. This is the highest financial risk for a free launch.
+**Specific corruption scenarios:**
+- **Quiz recycling:** `quiz/generate/route.ts` retrieves chunks and asks Gemini to generate questions from them. If the chunks ARE exam questions, Gemini produces near-copies of past exam questions. The `validateQuestions()` filter has no "duplicate past paper question" check.
+- **Chat quality degradation:** A student asks "What is Ohm's law?" The retriever returns a past paper chunk: "Question 3: A circuit has resistance 5 ohms..." The AI then discusses this specific question instead of explaining Ohm's law conceptually.
+- **Embedding space pollution:** 768-dim embeddings for exam questions and textbook explanations overlap heavily (same topics, same terms). Adding papers to the same vector space dilutes retrieval precision for textbook content.
+
+**Consequences:** The core value proposition ("accurate, curriculum-aligned answers powered by RAG") degrades. Students get worse answers after papers are ingested than before.
 
 **Prevention:**
-- Require authentication for ALL AI-consuming endpoints: `/api/chat`, `/api/quiz/generate`, `/api/guide/generate`, `/api/quiz/grade`, `/api/quiz/submit`. Return 401 if `user` is null.
-- Add IP-based rate limiting as a secondary defense in middleware for the case where stolen session cookies are used across many IPs. Vercel's edge middleware can check `x-forwarded-for` with a simple in-memory counter (imperfect but adds friction).
-- The middleware already protects page routes (line 33-34 in `middleware.ts`) but NOT `/api/*` routes. Add `/api/chat`, `/api/quiz`, `/api/guide` to the `protectedPaths` array, or better: add auth checks in each API route handler (which most already do, but don't enforce).
+- Store exam paper chunks with `file_type = 'exam_paper'` in the `documents` table (distinct from `textbook` and `exam_guide`).
+- Add a `file_type` filter to `match_chunks()`: for chat and quiz generation, exclude `exam_paper` chunks by default. Only include them when the user explicitly asks about past paper questions (e.g., "Explain question 3 from the 2021 physics exam").
+- Create a separate retrieval function `retrievePastPaperChunks()` that only searches exam paper documents, used exclusively for generating AI solutions.
+- If ingesting papers into the same `chunks` table, add a `document_type` column to `chunks` for efficient filtering. The current schema has no such column -- adding one requires a migration.
+- Better approach: do NOT embed exam papers into the same vector space. Store exam paper text in a separate `exam_paper_content` table without embeddings. Use it only for AI solution generation via direct text injection (not RAG retrieval).
 
-**Detection:** Run `curl -X POST https://dof3a.vercel.app/api/chat -H "Content-Type: application/json" -d '{"message":"test"}'` without auth cookies. If you get a streaming response instead of 401, anonymous access is open.
+**Detection:** After ingesting papers, ask the chat "What is Newton's second law?" If the response references "as shown in the 2022 physics exam, question 4" instead of explaining F=ma from the textbook, contamination has occurred.
 
-**Phase mapping:** Must be addressed BEFORE usage limits are implemented. Limits without auth enforcement are meaningless.
+**Warning signs during development:** Quiz generation produces questions that are suspiciously similar to past exam questions.
 
-**Confidence:** HIGH -- directly verified from codebase. The chat route, quiz generation, and guide generation all proceed without authentication.
+**Phase:** The ingestion strategy MUST be decided before any papers are ingested. Retroactively separating exam paper chunks from textbook chunks is painful. This is a design decision, not an implementation detail.
+
+**Confidence:** HIGH -- verified from codebase: `match_chunks()` has no document-type filter, `retrieveRelevantChunks()` passes only subject_id, and the chunker treats all input identically.
 
 ---
 
-### Pitfall 4: innerHTML in MathMarkdown Creates Stored XSS Vector
+### Pitfall 4: French Bilingual Prompts Produce Pure Arabic or Pure French Output
 
-**What goes wrong:** The `MathMarkdown.tsx` component's `renderRemainingMath` function sets `span.innerHTML = html` (line 73) with content derived from AI responses. If a prompt injection attack causes the AI to include malicious HTML in a LaTeX-like format, it bypasses React's XSS protections and executes in the student's browser.
+**What goes wrong:** The French subject requires a specific bilingual format: Arabic instructions with French content (vocabulary, grammar examples, texts). The current `instructionOverride` in `SUBJECT_CURRICULUM_MAP.french` describes this pattern, but Gemini inconsistently follows it. The AI produces either: (a) all-Arabic responses that translate French terms into Arabic (useless for a French exam), (b) all-French responses that students cannot understand (their French level is beginner), or (c) correct bilingual format for the first response but drifts to pure Arabic in subsequent messages.
 
-**Why it happens:** The MathMarkdown component has a fallback path that scans DOM text nodes for unrendered LaTeX and re-renders them with KaTeX. The KaTeX output is inserted via `.innerHTML`. While KaTeX itself sanitizes input, the regex-based detection (`LATEX_RE` on line 21) may match text that is not actually LaTeX, passing it through KaTeX with `throwOnError: false`, which can produce HTML containing parts of the original input text.
+**Why it happens:** The `instructionOverride` for French is a single paragraph in the system prompt. Gemini's instruction following degrades with complex bilingual constraints, especially when the Arabic system prompt is thousands of tokens long. The model defaults to Arabic (the dominant language in the prompt) or switches to full French when the student's question is in French. There is no enforcement mechanism -- unlike the quiz validator which checks generated output, chat responses are streamed directly with no post-processing.
 
-**Consequences:** A crafted prompt injection that causes the AI to output something like `\text{<img src=x onerror=alert(1)>}` could potentially execute JavaScript in the student's browser context, accessing their Supabase session cookie and exfiltrating their data.
+**Specific failure modes:**
+- Student asks in Arabic about French grammar: AI responds entirely in Arabic, translating French terms, defeating the purpose.
+- Student asks in French: AI responds entirely in French, which is too advanced for Year 12 beginner-level students.
+- Quiz generation for French: Questions are generated in Arabic with French words transliterated into Arabic script instead of using actual French text.
+- The `getPromptLanguage()` function returns `"ar"` for French (since it is not in `ENGLISH_SUBJECT_SLUGS`), so the Arabic prompt template is used. But the French subject needs a third template -- neither the Arabic nor English templates work.
+
+**Consequences:** The French subject is the most-requested fix (PROJECT.md: "Student feedback: French exams should be bilingual"). If the bilingual format does not work reliably, the most vocal user demand goes unaddressed despite code changes.
 
 **Prevention:**
-- Replace `span.innerHTML = html` with a safer alternative. KaTeX's `renderToString` should produce safe output, but the insertion method bypasses React's reconciliation. Use `katex.render(text, span)` instead of `renderToString` + `innerHTML`, as `render()` uses DOM APIs directly.
-- Add DOMPurify as a safety net: `span.innerHTML = DOMPurify.sanitize(html, { ADD_TAGS: ['annotation', 'semantics'], ADD_ATTR: ['encoding'] })` to allow KaTeX's MathML output while stripping script tags.
-- The `react-markdown` component itself is safe (it uses React elements, not innerHTML). The vulnerability is specifically in the `renderRemainingMath` fallback.
+- Create a dedicated French prompt template (not just an `instructionOverride` appended to the Arabic template). The French template should use explicit markup:
+  ```
+  ## Format rules:
+  - Write instructions and explanations in Arabic
+  - Write French vocabulary, grammar examples, and text passages in French
+  - Mark language switches clearly: use **bold** for French terms within Arabic text
+  ```
+- Add `"french"` to a `BILINGUAL_SUBJECT_SLUGS` set and route it to the French-specific template in all prompt builders (chat, quiz, study guide, grading).
+- For quiz generation, add a post-validation check: French quizzes MUST contain at least one French text string (simple regex: `/[a-zA-Z]{3,}/` matches Latin text). If the quiz is pure Arabic, regenerate.
+- Test with 5 specific French exam scenarios: grammar question in Arabic, reading comprehension in French, vocabulary translation, verb conjugation, and short essay. Verify bilingual output for each.
+- Add few-shot examples to the French prompt showing the expected bilingual format. Few-shot examples are much more effective than instructions alone for format compliance.
 
-**Detection:** Send a chat message containing `\text{<script>alert(1)</script>}` and inspect whether the script tag appears in the DOM.
+**Detection:** Generate a French quiz and check if any question contains actual French text. If all questions are in Arabic (or Arabic transliteration of French), the prompt is failing.
 
-**Phase mapping:** Should be fixed in the security hardening phase alongside SEC-08 (XSS protection).
+**Warning signs during development:** The French subject "works" in testing because you test with simple questions. Complex questions (reading comprehension, essay writing) reveal the format breakdown.
 
-**Confidence:** MEDIUM -- the attack path exists in code, but KaTeX may sanitize the specific payloads. Needs testing to confirm exploitability.
+**Phase:** This is a distinct phase from general quiz alignment. French bilingual format should be built and tested independently before merging with the quiz alignment work.
+
+**Confidence:** HIGH -- the `instructionOverride` mechanism exists but is a weak signal (one paragraph in a 400+ line prompt). Verified that no French-specific prompt template exists in `prompts.ts` or `prompts-i18n.ts`.
 
 ---
 
 ## Moderate Pitfalls
 
-### Pitfall 5: CSRF Audit Finding Is Largely a False Positive for Supabase Auth
+### Pitfall 5: Supabase Free Tier Storage Exhaustion from PDF Files
 
-**What goes wrong:** The team spends significant effort implementing CSRF token infrastructure (as SEC-01 recommends) when Supabase's cookie-based auth with SameSite attributes already provides CSRF protection for the authentication flow.
+**What goes wrong:** Storing past paper PDFs in Supabase Storage (the recommended fix for Pitfall 1) consumes the 1GB free tier limit. With 36 papers today, storage is ~60MB. But the milestone plans to expand the library, and each year adds 17+ new papers. Additionally, if AI-generated solutions are stored as PDFs (for download), storage doubles. The 500MB database limit is also at risk: each chunk with a 768-dim vector embedding consumes ~3KB, and ingesting 36 exam papers could add 5,000+ chunks (~15MB of embeddings).
 
-**Why it happens:** The black-box audit (scored 5.5/10) could not inspect the actual cookie attributes set by `@supabase/ssr`. The audit report recommends adding a `csrf` npm package and manual token verification. But Supabase SSR sets `SameSite=Lax` on auth cookies by default, which prevents cross-site POST requests from carrying session cookies -- which is the primary CSRF attack vector.
+**Why it happens:** Supabase free tier has hard limits: 1GB file storage, 500MB database (which includes the pgvector embeddings). The current database already contains textbook chunks (25 textbooks worth). Adding exam paper chunks may push the database over 500MB, triggering read-only mode where NO writes are possible -- including chat messages, quiz results, and usage tracking.
 
-**Consequences:** Wasted development time implementing a CSRF library that adds complexity without meaningful security improvement. Risk of breaking the auth flow if CSRF tokens are implemented incorrectly (e.g., token not passed through Supabase's cookie refresh cycle).
+**Consequences:** The database goes read-only mid-exam-season. Students cannot save quizzes, chat history, or progress. The app appears broken with cryptic error messages. Recovery requires either deleting data (losing student progress) or upgrading to the paid tier ($25/month).
 
 **Prevention:**
-- Verify that Supabase auth cookies have `SameSite=Lax` or `SameSite=Strict` set. Inspect cookies in browser DevTools after login.
-- For the non-auth API routes (`/api/chat`, `/api/quiz/*`), CSRF is already mitigated because: (1) they require `Content-Type: application/json` which browsers don't send from cross-origin forms, and (2) Supabase session validation happens per-request via `supabase.auth.getUser()`.
-- Document this as a verified false positive in the audit response. The audit finding SEC-01 can be closed with evidence rather than code changes.
-- If additional CSRF protection is desired, use the `Origin` header check in middleware (compare `request.headers.get('origin')` against allowed origins). This is lightweight and effective.
+- Calculate storage budget BEFORE ingesting papers:
+  - Check current database size: Supabase Dashboard > Database > Reports
+  - Estimate per-paper storage: ~50 chunks/paper * 3KB/chunk = 150KB per paper (embeddings) + text content
+  - 36 papers * 150KB = ~5.4MB additional embeddings. This is manageable.
+  - But monitor total database size including WAL logs (which can be 2-3x the data size)
+- For PDF file storage, use Supabase Storage with aggressive optimization:
+  - Compress PDFs before upload (most scanned papers are unoptimized)
+  - Set a file size limit (reject papers >5MB -- most should be <2MB)
+  - Use Supabase Storage's built-in CDN for efficient delivery
+- Set a Supabase usage alert at 80% of limits. The free tier provides email notifications when approaching quotas.
+- If approaching limits, migrate PDF storage to Google Cloud Storage (free tier: 5GB) or Cloudflare R2 (free tier: 10GB), keeping Supabase only for database.
+- As a fallback, keep Google Drive links as a backup storage provider. If Supabase Storage is full, new papers use Drive links.
 
-**Detection:** Check the `Set-Cookie` response header after login. If it contains `SameSite=Lax` or `SameSite=Strict`, CSRF on auth is already mitigated.
+**Detection:** Check Supabase dashboard after ingestion. If database usage exceeds 400MB, you have a 100MB buffer before read-only mode.
 
-**Phase mapping:** Should be investigated first in the security phase to avoid unnecessary work. Triage audit findings before implementing fixes.
+**Warning signs during development:** Ingestion script takes unusually long or fails silently near the end of a batch.
 
-**Confidence:** MEDIUM -- Supabase SSR documentation confirms SameSite defaults, but the exact cookie configuration should be verified in the deployed environment.
+**Phase:** Storage planning should happen BEFORE any ingestion work. Calculate the budget, set alerts, and have a fallback plan.
+
+**Confidence:** HIGH -- Supabase free tier limits confirmed: 1GB file storage, 500MB database. The pgvector embedding overhead is well-understood.
 
 ---
 
-### Pitfall 6: Streaming Response Persistence Fails on Client Disconnect
+### Pitfall 6: Quiz Topic Drift After Exam Paper Ingestion
 
-**What goes wrong:** The chat API accumulates the full AI response in memory (`fullResponseText`) and persists to Supabase only after the stream completes (lines 101-157 in `chat/route.ts`). If the student closes the browser tab, navigates away, or loses network during streaming, the persistence block may not execute, and the message is lost or partially saved.
+**What goes wrong:** The quiz generation system uses `SUBJECT_CURRICULUM_MAP.keyTopics` to constrain questions to syllabus topics (via the `off_syllabus` rejection in `quiz-validator.ts`). But past exam papers may contain questions on topics NOT in the current `keyTopics` list -- either because the curriculum has evolved or because `keyTopics` is an incomplete representation of the full syllabus. After ingesting papers, the retriever returns paper chunks containing topics outside `keyTopics`, Gemini generates questions on those topics, and the validator rejects them. This causes high rejection rates, fewer valid questions, and sometimes complete quiz generation failure ("All generated questions were rejected by quality filter").
 
-**Why it happens:** On Vercel serverless, the function lifecycle is tied to the response. The code correctly persists BEFORE calling `controller.close()` (as noted in the comment on line 101-103), but if the client disconnects, Vercel may terminate the function before the persistence block runs. The `ReadableStream.cancel()` method is not reliably called by Vercel's runtime on client disconnect.
+**Why it happens:** The `keyTopics` array is a manually curated list of 5-7 topics per subject (see `SUBJECT_CURRICULUM_MAP`). The real Sudan Certificate syllabus has many more sub-topics. Past exam papers cover the full syllabus breadth, but `keyTopics` covers only the most important topics. The `off_syllabus` check in `quiz-validator.ts` uses fuzzy Arabic string matching (`topicMatchesAnyKey`) which is generous but still rejects topics with no keyword overlap with any keyTopic.
 
-**Consequences:** Students lose AI responses they received. Chat history has gaps. The `persist` SSE event is never sent, so the client doesn't know the save failed. With usage limits in place, the student has used a "credit" but has no saved response.
+**Specific example:** Physics `keyTopics` includes "Electromagnetic fields" but not "Thermodynamics." If a past paper chunk about thermodynamics is retrieved, and Gemini generates a thermodynamics question with `topic: "الديناميكا الحرارية"`, the validator rejects it as off-syllabus because no keyTopic fuzzy-matches "thermodynamics."
+
+**Consequences:** Quiz generation failure rate increases after paper ingestion. Students see error messages instead of quizzes. Worse: the team disables the `off_syllabus` check to "fix" the failure rate, which removes the only guardrail against irrelevant questions.
 
 **Prevention:**
-- This is already partially mitigated in the current code (persist before close). The remaining risk is Vercel killing the function before the persist block completes.
-- For critical reliability: decouple persistence from streaming. After the stream starts, fire a separate fetch to a `/api/chat/persist` endpoint that saves the message. This endpoint runs in its own function lifecycle.
-- Simpler approach: use Vercel's `waitUntil()` API (available in Next.js 14.1+) to continue execution after the response is sent. `(globalThis as any).__NEXT_AFTER = true` and `import { after } from 'next/server'` to schedule the persist after stream completes.
-- Do NOT decrement the usage counter if persistence fails -- this prevents a retry-abuse vector where users intentionally disconnect to get free queries.
+- Expand `keyTopics` arrays to cover the full syllabus (not just exam highlights) BEFORE ingesting papers. Use the exam guide sections (`exam_guide_full.txt`) as the authoritative topic list.
+- Add a `source_weight` concept: chunks from textbooks get higher retrieval weight than chunks from exam papers. This keeps textbook explanations as the primary context for quiz generation, with exam paper chunks as supplementary.
+- If quiz generation fails with high rejection rates after paper ingestion, the correct fix is expanding `keyTopics`, NOT disabling the validator.
+- Consider making the `off_syllabus` check softer for exam-paper-sourced questions: if the chunk came from a past paper, the topic is by definition on the syllabus (it was in a real exam). Add `allow_exam_paper_topics: true` to the validation config.
 
-**Detection:** Start a chat, then quickly close the browser tab while the response is still streaming. Check the database -- if the assistant message is missing but the user message exists, persistence failed.
+**Detection:** Monitor quiz generation rejection rates before and after paper ingestion. If rejection rate increases by more than 20 percentage points, topic coverage is misaligned.
 
-**Phase mapping:** Should be improved during security hardening, as it interacts with usage limit accounting.
+**Phase:** Must be addressed in the same phase as exam paper ingestion. Expand `keyTopics` first, then ingest.
 
-**Confidence:** MEDIUM -- the current code already addresses the most common case. The edge case of Vercel killing the function early is hard to reproduce reliably.
+**Confidence:** HIGH -- verified from `quiz-validator.ts`: the `off_syllabus` check is active and `keyTopics` arrays contain only 5-7 items per subject. Past papers definitely cover more topics.
 
 ---
 
-### Pitfall 7: Supabase Free Tier Connection Pool Exhaustion Under Usage Limits
+### Pitfall 7: Exam Paper OCR Quality Varies Wildly Between Sources
 
-**What goes wrong:** Implementing usage limits with a Supabase table adds a database query to every AI API request (check limit, increment counter). Combined with the existing queries (auth check, subject resolution, RAG retrieval, message persistence), each chat request makes 5-7 Supabase queries. The Supabase free tier allows a limited connection pool, and under moderate load (20+ concurrent students), connections are exhausted.
+**What goes wrong:** Past papers from hussamabdin.com/edsudan/ are scanned at varying quality levels. Some are clear typed documents, others are handwritten answer keys, and some are photographed at angles. The Colab ingestion pipeline (mentioned in PROJECT.md) processes these through Gemini PDF vision or OCR, but low-quality scans produce garbled Arabic text with broken diacritics, merged characters, and lost mathematical notation. When these corrupted chunks are embedded and stored, they pollute the vector space and return as irrelevant results.
 
-**Why it happens:** Each Vercel serverless function instance opens its own Supabase connection. The service role client in `retriever.ts` and `subjects.ts` creates a new client per request (no connection pooling). The free Supabase tier provides a direct connection limit that gets saturated quickly. The usage limit check adds yet another query per request.
+**Why it happens:** The existing pipeline already handles this for textbooks (using Gemini PDF vision extractions stored as `.txt` files). But exam papers have additional challenges:
+- Handwritten Arabic in model answers is extremely difficult for OCR
+- Mathematical notation in scanned papers loses structure (fractions become flat text, subscripts merge with base text)
+- Some papers have stamps, watermarks, or exam board headers that get extracted as content
+- The chunker expects `[page N]` markers from the extraction pipeline -- if the Colab pipeline uses a different format, chunk metadata is lost
 
-**Consequences:** Students see "Failed to generate response" errors. Database timeouts cascade -- auth checks fail, which makes the app appear logged-out. The app becomes unusable during peak study hours (evening before exams).
+**Consequences:** Students search for a topic and get back garbled text. AI solutions generated from corrupted text are nonsensical. The RAG pipeline's quality (the core value proposition) degrades for all users, not just those using past papers.
 
 **Prevention:**
-- Use Supabase's connection pooler (Supavisor) URL instead of the direct connection URL. This is a config change, not a code change. The pooler URL is available on all tiers including free.
-- Combine the usage limit check with the auth check into a single RPC call: `SELECT check_user_and_limit(user_id, 'chat')` that returns both the user profile and whether they're within limits.
-- Cache the subject resolution result (already partially done in `subjects.ts` with module-level cache) but ensure the cache persists across serverless invocations (it won't -- each cold start resets it). Consider pre-loading subjects at build time or using Vercel KV for a shared cache.
-- The `createRAGClient()` in `retriever.ts` creates a new Supabase client per call. Extract this to a module-level singleton.
+- Quality-gate the ingestion pipeline: after extraction, check each paper's text quality before embedding. Metrics: character count (too short = extraction failed), Arabic character ratio (too low = garbled), and presence of mathematical notation markers.
+- For the Colab pipeline: ensure output format matches what `ingest.ts` expects. The chunker in `chunker.ts` expects `--- Page N ---` markers (line 239 of ingest.ts). If Colab outputs a different format, chunks will lose page metadata.
+- Prioritize Gemini PDF vision over OCR for scanned papers. The existing pipeline already uses this for textbooks -- apply the same approach to papers.
+- For papers with handwritten solutions: do NOT ingest the handwritten portions. Only ingest the printed question text. Generate AI solutions separately.
+- Set a minimum quality threshold: if extracted text has more than 20% non-Arabic/non-mathematical characters (control characters, garbled Unicode), reject the extraction and flag for manual review.
 
-**Detection:** Monitor Supabase dashboard connection count during a simulated load test with 20 concurrent users. If connections exceed the pool limit, requests will queue and eventually timeout.
+**Detection:** After ingesting a paper, query the RAG for a known topic from that paper. If the returned chunks are garbled or contextually wrong, the extraction quality is too low.
 
-**Phase mapping:** Must be considered when designing the usage limits table and query pattern.
+**Phase:** Build quality gates into the ingestion pipeline before processing the full paper corpus. Process 2-3 papers first as a pilot.
 
-**Confidence:** HIGH -- Supabase free tier connection limits are well-documented, and the codebase creates multiple Supabase clients per request as confirmed in CONCERNS.md ("Supabase Client Creation Duplication").
+**Confidence:** MEDIUM -- the existing Gemini PDF vision pipeline works well for textbooks (as documented in `ingest.ts`), but exam papers have different characteristics (shorter, more varied formatting). Actual quality depends on the specific papers from hussamabdin.com.
 
 ---
 
-### Pitfall 8: Password Policy Enforcement Diverges Between Client and Supabase
+### Pitfall 8: Exam Paper Download Proxying Exceeds Vercel Function Limits
 
-**What goes wrong:** The audit finding SEC-04 recommends adding password strength validation. Developers add client-side validation (Zod schema with min length, uppercase, number, special char) but forget that Supabase Auth has its own minimum password length setting (default: 6 characters). A mismatch means: (1) the API still accepts weak passwords via direct calls, or (2) Supabase rejects passwords that the client considers valid.
+**What goes wrong:** If implementing a download proxy (recommended in Pitfall 1 prevention), the Vercel serverless function that fetches the PDF from Google Drive and streams it to the student may timeout or exceed memory limits. Vercel Hobby plan has a 10-second function timeout and 1024MB memory limit. Fetching a large PDF from Google Drive over a slow connection (common in Sudan) can easily exceed 10 seconds.
 
-**Why it happens:** The signup form currently has `minLength={6}` on the password input (signup/page.tsx line 53). Supabase Auth's password policy is configured in the Supabase dashboard (Authentication > Policies), not in code. Developers add Zod validation in the form component but don't update the Supabase dashboard setting to match, creating two sources of truth.
+**Why it happens:** The proxy function must: (1) fetch the PDF from Google Drive, (2) handle the virus scan confirmation redirect for files >40MB, (3) buffer or stream the response to the student. If the Drive-to-Vercel fetch is slow, the function times out. If the PDF is large, buffering it exceeds memory limits.
 
-**Consequences:** Users who call the Supabase auth API directly (bypassing the form) can still create accounts with weak passwords. Or worse: the client enforces "8 chars + uppercase + number + symbol" but Supabase's dashboard still accepts 6-character passwords, so the validation is cosmetic only.
+**Consequences:** Students click "Download" and see a timeout error. The function invocation still counts against Vercel's free tier limits (100GB-hours/month).
 
 **Prevention:**
-- Configure password minimum length in Supabase Dashboard > Authentication > Policies to match the client-side requirement.
-- Add server-side validation in the signup flow BEFORE calling `supabase.auth.signUp()`. Even though the form validates, the API route should also validate.
-- Keep both validations in a shared schema (e.g., `src/lib/validation.ts`) so they stay synchronized.
-- Test by calling `supabase.auth.signUp({ email, password: 'weak' })` directly -- if it succeeds, server-side validation is missing.
+- Avoid proxying entirely by hosting PDFs in Supabase Storage (preferred approach from Pitfall 1). Supabase serves files directly via CDN with no function invocation.
+- If proxying is necessary, use streaming (pipe the Google Drive response directly to the client response without buffering). Next.js API routes support streaming responses.
+- Set `export const maxDuration = 30;` on the proxy route (Vercel Pro allows up to 300 seconds, Hobby allows 10 seconds on the default but 60 seconds with `maxDuration` config).
+- Add a client-side fallback: if the proxy times out, show the direct Google Drive link as a fallback with instructions for handling the virus scan page.
+- Cache downloaded PDFs in Supabase Storage after the first proxy request. Subsequent downloads serve from Supabase. This is a lazy-migration pattern: PDFs migrate from Drive to Supabase on first access.
 
-**Detection:** Attempt to sign up via the Supabase JS client directly (browser console) with a password that passes Supabase's default policy but fails the intended policy (e.g., "123456"). If the account is created, the policy is not enforced server-side.
+**Detection:** Test the download proxy from a slow network connection (throttle to 3G in browser DevTools). If the download fails with a 504 timeout, the proxy approach is not viable without streaming.
 
-**Phase mapping:** Part of the auth security hardening phase.
+**Phase:** Relevant only if the proxy approach is chosen. Should be tested early to determine if Supabase Storage is the mandatory path.
 
-**Confidence:** HIGH -- the current signup form only has `minLength={6}` with no complexity requirements, confirmed from `signup/page.tsx`.
+**Confidence:** MEDIUM -- Vercel limits are well-documented. Whether proxying actually times out depends on Google Drive's response time, which varies. Sudan's internet speeds make timeouts more likely.
 
 ---
 
-### Pitfall 9: Email Verification Blocks Student Onboarding in Sudan
+### Pitfall 9: Copyright Risk from Redistributing Past Exam Papers
 
-**What goes wrong:** Implementing email verification (audit finding SEC-05) causes students to never complete signup because email delivery to common Sudanese email providers is unreliable, and many students use shared or temporary emails.
+**What goes wrong:** Sudanese Certificate exam papers are copyrighted by the National Examination Council (MONE). Hosting them directly in Supabase Storage or making them downloadable through the app could constitute unauthorized redistribution, exposing the project to takedown requests or legal action.
 
-**Why it happens:** Supabase Auth supports email verification, but the default SMTP (Supabase's built-in mailer) has low deliverability to non-major providers. Sudanese students may use local ISP email, university email with aggressive spam filters, or shared family email accounts. Requiring email verification for an educational tool targeting Year 12 students (ages 16-18) creates excessive friction.
+**Why it happens:** Past exam papers are typically copyrighted by the examining body. While many Sudanese education sites (including hussamabdin.com/edsudan/) freely distribute these papers, this does not establish a legal right to redistribute. The project is currently linking to Google Drive files (indirect hosting), but moving to Supabase Storage (direct hosting) changes the legal posture significantly.
 
-**Consequences:** Students cannot access the app. Signup funnel drops dramatically. The team gets support requests in Arabic about "verification email not received." The security improvement causes more harm than the vulnerability it prevents.
-
-**Prevention:**
-- Do NOT enable mandatory email verification at launch. Instead, implement it as optional/delayed: allow access immediately, send verification email in background, and add a gentle banner ("Verify your email to save your progress").
-- Rate-limit signup by IP address (max 3 accounts per IP per hour) to prevent mass account creation without relying on email verification.
-- If email verification is required, use a code-based flow (6-digit code displayed on screen after signup) rather than a link-based flow, as students may check email on a different device.
-- Consider adding phone number verification as an alternative -- more reliable in Sudan than email.
-
-**Detection:** Test signup flow with a non-Gmail/Outlook email address. Check Supabase dashboard for email delivery logs. If delivery rate is below 80%, verification will block users.
-
-**Phase mapping:** Should be deliberately deferred or made optional in the auth security phase. Do not implement SEC-05 literally.
-
-**Confidence:** MEDIUM -- based on general knowledge of email deliverability in developing markets. Specific Sudanese email provider reliability is not verified.
-
----
-
-### Pitfall 10: Mobile Bottom Nav Overlaps Content on iOS Safari
-
-**What goes wrong:** The authenticated layout uses `h-screen` (CSS `height: 100vh`) for the main container (layout.tsx line 103). On iOS Safari, `100vh` includes the area behind the browser's address bar and bottom toolbar, causing the app's bottom navigation to be partially hidden behind Safari's native UI.
-
-**Why it happens:** iOS Safari's `100vh` is intentionally larger than the visible viewport -- it equals the viewport height when the address bar is minimized. When the address bar is visible (which it is on initial page load and after scroll-to-top), the bottom nav is pushed below the visible area. The app's bottom nav (`nav className="md:hidden shrink-0..."` on line 279) renders at the very bottom of the `h-screen` container, which on iOS extends behind Safari's bottom bar.
-
-**Consequences:** Students on iPhones (the most common smartphone in many markets) cannot reliably tap the bottom navigation items. The "chat" and "quiz" buttons may be partially or fully obscured. This is the mobile UX issue mentioned in PROJECT.md: "Fix mobile navbar disappearing on scroll."
+**Consequences:** A takedown notice forces removal of all papers, breaking the core feature. If papers are already ingested into RAG, their content still exists in chunk embeddings even after removing the downloadable PDFs.
 
 **Prevention:**
-- Replace `h-screen` with `h-dvh` (dynamic viewport height) in the authenticated layout. Tailwind CSS 3.4+ supports `h-dvh` natively. `dvh` adjusts as Safari's toolbar appears/disappears.
-- Add `env(safe-area-inset-bottom)` padding to the bottom nav to account for devices with home indicators (iPhone X+): `pb-[env(safe-area-inset-bottom)]`.
-- Add the viewport meta tag to include `viewport-fit=cover` in the root layout: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`.
-- Test on actual iOS devices or Safari's responsive design mode (which simulates the address bar behavior).
-- Fallback for older browsers: `height: 100vh; height: 100dvh;` (CSS cascade -- browsers that don't support dvh use vh).
+- Maintain a clear attribution to the original source (hussamabdin.com/edsudan/) on every paper.
+- Prefer linking over hosting: instead of storing PDFs in Supabase, link to the existing Google Drive files or the original source. This puts the redistribution liability on the original uploader.
+- If hosting directly, add a disclaimer: "These papers are shared for educational purposes. If you are the copyright holder and wish them removed, contact [email]."
+- The RAG chunks from past papers are transformative use (extracted and processed for AI-assisted study), which is a stronger fair-use argument than direct PDF redistribution.
+- Keep the paper-hosting architecture flexible (the `storage_provider` column from Pitfall 1) so papers can be quickly switched from direct hosting to links if a takedown is received.
 
-**Detection:** Open the app on iOS Safari (or Chrome on iOS, which uses Safari's engine). If the bottom nav icons are cut off or require scrolling to reach, the viewport calculation is wrong.
+**Detection:** No automated detection. Monitor for any correspondence from the Sudanese Ministry of Education or National Examination Council.
 
-**Phase mapping:** Part of the mobile UX fixes phase. Quick fix with high impact.
+**Phase:** This is a policy decision, not a code decision. Decide the hosting strategy (link vs. host) early and document the rationale.
 
-**Confidence:** HIGH -- confirmed from codebase inspection: `h-screen` on line 103 of the authenticated layout, and the bottom nav is a child of this container. This is a well-documented iOS Safari behavior.
+**Confidence:** LOW -- Sudanese copyright enforcement is unclear. Many sites distribute these papers without consequence. But legal risk should be acknowledged rather than ignored.
 
 ---
 
 ## Minor Pitfalls
 
-### Pitfall 11: Usage Limit Config Table Missing Reset Mechanism
+### Pitfall 10: AI Solution Generation Exhausts Gemini API Quota
 
-**What goes wrong:** Daily usage counters accumulate but never reset. If the counter reset relies on application code (a cron job or edge function), and that job fails or is forgotten, all users hit their limit permanently after day one.
+**What goes wrong:** Generating AI solutions for all papers at once consumes excessive Gemini API quota. Each paper has 5-7 multi-part questions. A full solution requires a detailed prompt with the question text, relevant curriculum context, and step-by-step instructions. At approximately 2,000-4,000 tokens per solution, generating solutions for 36 papers (roughly 200 questions) costs 400K-800K tokens in a single batch.
 
 **Prevention:**
-- Use a Postgres function that checks `date_trunc('day', last_reset_at)` against the current date. If it's a new day, reset the counter atomically within the same check-and-increment function.
-- Do NOT rely on an external cron job to reset counters. The reset must be implicit in the check.
-- Store the raw timestamp of each usage event rather than a counter. Count events `WHERE created_at > date_trunc('day', now())` for the current day's usage. This is slightly slower but eliminates the reset problem entirely.
+- Generate solutions on-demand, not in batch. When a student requests a solution for a specific paper, generate and cache it.
+- Cache solutions in a `paper_solutions` table: `paper_id`, `question_number`, `solution_text`, `generated_at`. Subsequent requests serve from cache.
+- Set a daily solution-generation limit (e.g., 10 new solutions/day globally) to smooth API costs.
+- For the most popular subjects (Math, Physics, Chemistry), pre-generate and manually verify solutions before launch. Defer on-demand generation for less popular subjects.
 
-**Phase mapping:** Core to usage limits design.
+**Phase:** Relevant when implementing the AI solutions feature. Cache design should be part of the initial implementation.
 
 ---
 
-### Pitfall 12: Security Headers Break Supabase Auth Redirect
+### Pitfall 11: Papers Library UI Does Not Handle Missing Subjects Gracefully
 
-**What goes wrong:** Adding `X-Frame-Options: DENY` (SEC-07 recommendation) breaks Supabase's email confirmation callback if it opens in an iframe context. Adding a restrictive `Content-Security-Policy` `connect-src` breaks the Supabase JS client's connection to the Supabase API.
+**What goes wrong:** The `exam_papers` table has papers for only 7-12 of the 17 subjects (the seed file covers common + sciences + some arts). When a student on the arts path browses papers, most of their subjects show "No papers available." This feels like a broken feature rather than a work-in-progress.
 
 **Prevention:**
-- The CSP `connect-src` directive must include the Supabase project URL: `connect-src 'self' https://*.supabase.co`.
-- The CSP `script-src` must allow Next.js inline scripts if not using nonce-based CSP.
-- Test all auth flows (signup, login, callback, password reset) after adding security headers.
-- Add headers incrementally: start with `X-Content-Type-Options: nosniff` and `Referrer-Policy` (safe, no breakage risk), then add CSP in report-only mode first (`Content-Security-Policy-Report-Only`), and only enforce after monitoring for violations.
+- Show "Papers for this subject will be added soon" instead of an empty state.
+- Prioritize adding papers for subjects with the most students (Arabic, Math, English are common to all paths).
+- Allow filtering by year AND by subject, so students can see everything available rather than navigating to an empty subject page.
+- On the subject selection page, visually indicate which subjects have papers available (e.g., a paper count badge).
 
-**Phase mapping:** Part of security headers implementation. Use CSP report-only mode first.
+**Phase:** Part of the papers library UI phase. Plan the empty-state UX from the start.
 
 ---
 
-### Pitfall 13: Prompt Injection via RAG-Retrieved Content (Indirect Injection)
+### Pitfall 12: Exam-Aligned Quiz Generation Requires Exam Guide Ingestion First
 
-**What goes wrong:** The system prompt defenses against direct prompt injection (SEC-09) are implemented, but the RAG pipeline retrieves chunks from ingested documents that may contain adversarial content. If a malicious document is ingested (or an existing document contains text that looks like instructions), the AI follows those instructions instead of the system prompt.
+**What goes wrong:** The milestone goal "Align quiz generation with exam guide topics and past paper patterns" implicitly requires that the exam guide content is already ingested and accessible via RAG. If the exam guide is not yet ingested (or its chunks have low quality), quiz alignment is impossible -- the AI has no knowledge of exam patterns beyond what is in `SUBJECT_CURRICULUM_MAP`.
 
 **Prevention:**
-- Separate retrieved context from the system prompt with clear delimiters: `<context>...</context>` tags that the system prompt explicitly instructs the model to treat as untrusted data.
-- Validate RAG chunk content before insertion into the prompt -- reject chunks containing instruction-like patterns ("ignore", "system prompt", "you are now").
-- This is a lower risk for Dof3a specifically because the ingested documents are curated textbooks, not user-uploaded content. But document the assumption that only trusted content is ingested.
+- Verify exam guide ingestion status: check if `documents` table contains `file_type = 'exam_guide'` rows for all 17 subjects. The `ingest.ts` script already supports `--guide-only` mode.
+- If the exam guide is already ingested (the pipeline supports it), verify chunk quality by querying a known topic and checking retrieval relevance.
+- The `SUBJECT_CURRICULUM_MAP` already contains exam format descriptions derived from the exam guide. For initial alignment, use these descriptions in quiz generation prompts (already happening). Full alignment requires the actual exam guide text in RAG.
 
-**Phase mapping:** Should be considered during prompt injection hardening (SEC-09).
+**Phase:** Exam guide ingestion should be verified/completed before quiz alignment work begins.
 
 ---
 
-### Pitfall 14: Service Role Key Used for Read-Only RAG but Grants Full Write Access
+### Pitfall 13: Mixed RTL/LTR Rendering Breaks in French Quiz Questions
 
-**What goes wrong:** The `SUPABASE_SERVICE_ROLE_KEY` used in `retriever.ts` and `subjects.ts` bypasses ALL Row Level Security policies. While the code only reads from these clients, if a code change accidentally uses the service client for a write operation (e.g., logging, caching), it bypasses RLS and could write data without user context.
+**What goes wrong:** French quiz questions containing Arabic instructions with embedded French text render incorrectly in the RTL layout. French words within Arabic paragraphs jump to the wrong position, parentheses and punctuation flip direction, and numbers associated with French text appear on the wrong side.
 
 **Prevention:**
-- Create a dedicated Postgres role with read-only access to the `chunks`, `documents`, and `subjects` tables. Use this role's credentials instead of the service role key for RAG operations.
-- If creating a custom role is too complex for the free tier, add a code-level safeguard: wrap the service client in a proxy that throws on `.insert()`, `.update()`, `.delete()`, and `.upsert()` calls.
-- Add a comment and lint rule: the service client must only be used in `retriever.ts` and `subjects.ts`. Any new usage should be reviewed.
+- Wrap French text segments in `<span dir="ltr">...</span>` or use the CSS `unicode-bidi: isolate` property on French text elements.
+- In the `QuestionRenderer.tsx` component, detect French subject questions and apply appropriate `dir` attributes to mixed-language segments.
+- Use CSS `direction: rtl` on the container but `unicode-bidi: embed; direction: ltr;` on French text spans.
+- Test with actual French exam content: a grammar question with Arabic instructions and French verb conjugation examples. If the conjugation table is misaligned, the RTL/LTR isolation is broken.
+- The `lang` attribute matters: set `lang="fr"` on French text spans so browser text selection and spell-check work correctly.
 
-**Phase mapping:** Part of security hardening, can be addressed alongside RLS review.
+**Phase:** Must be addressed in the same phase as the French bilingual prompt fix (Pitfall 4). The UI rendering is as important as the AI output format.
 
 ---
 
@@ -289,24 +327,28 @@ Mistakes that cause rewrites, security breaches, or cost blowouts.
 
 | Phase Topic | Likely Pitfall | Mitigation |
 |---|---|---|
-| Security headers (SEC-07) | CSP breaks KaTeX math rendering (Pitfall 1) and Supabase auth (Pitfall 12) | Use `style-src 'unsafe-inline'` for KaTeX; include Supabase URL in `connect-src`; deploy CSP in report-only mode first |
-| Usage limits | Race condition on concurrent requests (Pitfall 2); connection pool exhaustion (Pitfall 7); no counter reset (Pitfall 11) | Use atomic Postgres function for check-and-increment; use Supabase connection pooler; embed reset logic in the check function |
-| Auth hardening (SEC-01 thru SEC-05) | CSRF is false positive (Pitfall 5); password policy mismatch (Pitfall 8); email verification blocks students (Pitfall 9) | Verify Supabase SameSite cookies before implementing CSRF; sync client and Supabase dashboard password policy; defer or make email verification optional |
-| AI endpoint protection (SEC-10) | Anonymous users bypass limits (Pitfall 3) | Require authentication on ALL AI endpoints before implementing per-user limits |
-| XSS protection (SEC-08) | innerHTML in MathMarkdown (Pitfall 4) | Replace innerHTML with KaTeX DOM render API; add DOMPurify as safety net |
-| Mobile UX fix | Bottom nav hidden on iOS Safari (Pitfall 10) | Replace `h-screen` with `h-dvh`; add safe-area padding; add `viewport-fit=cover` |
-| Streaming reliability | Persistence fails on disconnect (Pitfall 6) | Use `waitUntil()` or decouple persistence; do not refund usage credits on persistence failure |
+| Past papers storage design | Google Drive links break silently (Pitfall 1); Supabase storage exhaustion (Pitfall 5); copyright risk (Pitfall 9) | Host in Supabase Storage with `storage_provider` abstraction; calculate storage budget first; add attribution and takedown contact |
+| AI solution generation | Wrong answers students trust (Pitfall 2); API quota exhaustion (Pitfall 10) | Mandatory AI-generated disclaimer; `solution_source` column; on-demand generation with caching; manual verification for Math/Physics/Chemistry |
+| Exam paper ingestion into RAG | RAG quality contamination (Pitfall 3); OCR quality variance (Pitfall 7); quiz topic drift (Pitfall 6) | Separate document types with filtering; quality-gate extraction; expand `keyTopics` before ingestion |
+| French bilingual format | Prompts produce wrong language mix (Pitfall 4); RTL/LTR rendering breaks (Pitfall 13) | Dedicated French prompt template with few-shot examples; CSS `unicode-bidi: isolate` on French text spans |
+| Quiz exam alignment | Topic drift from new content (Pitfall 6); requires exam guide ingestion first (Pitfall 12) | Expand `keyTopics` from exam guide; verify exam guide ingestion status before starting |
+| Papers library UI | Empty states for missing subjects (Pitfall 11); download proxy timeouts (Pitfall 8) | Design empty-state UX; prefer Supabase Storage over proxy |
 
 ---
 
 ## Sources
 
-- [KaTeX CSP Issue #4096](https://github.com/KaTeX/KaTeX/issues/4096) -- KaTeX inline styles incompatible with strict CSP
-- [Next.js CSP Guide](https://nextjs.org/docs/app/guides/content-security-policy) -- Official nonce-based CSP documentation
-- [OWASP LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) -- Prompt injection ranked #1 LLM vulnerability
-- [Supabase RLS Documentation](https://supabase.com/docs/guides/database/postgres/row-level-security) -- Service role bypass behavior
-- [Supabase Rate Limiting Discussion](https://github.com/orgs/supabase/discussions/36512) -- Database-based rate limiting patterns
-- [Vercel SSE Streaming](https://vercel.com/blog/streaming-for-serverless-node-js-and-edge-runtimes-with-vercel-functions) -- Serverless streaming constraints
-- [iOS Safari 100vh Issue](https://dev-tips.com/css/overlapping-bottom-navigation-bar-despite-100vh-in-ios-safari) -- dvh viewport units fix
-- Codebase inspection: `src/components/MathMarkdown.tsx`, `src/app/api/chat/route.ts`, `src/app/api/quiz/generate/route.ts`, `src/app/(authenticated)/layout.tsx`, `src/middleware.ts`, `src/lib/rag/retriever.ts`
-- External security audit: `dof3a-security-audit.html` (14 findings, 2 critical, 4 high, 5 medium, 3 low)
+- [Google Drive direct download issues](https://support.google.com/sites/thread/253075501) -- uc?export=download endpoint changes
+- [Google Drive issue tracker #319531488](https://issuetracker.google.com/issues/319531488) -- 403 Forbidden for direct download URLs
+- [Virus scan bypass for large files](https://community.latenode.com/t/how-to-bypass-virus-scan-warning-for-large-files-in-google-drive/21799) -- Confirmation page breaks automated downloads
+- [Supabase free tier limits](https://supabase.com/docs/guides/storage/uploads/file-limits) -- 1GB file storage, 500MB database, 50MB max file size
+- [Supabase database size management](https://supabase.com/docs/guides/platform/database-size) -- Read-only mode when exceeding 500MB
+- [AI hallucinations in education](https://www.centerforengagedlearning.org/ai-hallucinations-matter-for-more-than-academic-integrity/) -- AI makes mathematical mistakes students would not make
+- [Penn State AI exam competition](https://www.psu.edu/news/campus-life/story/competition-shows-not-all-exam-questions-can-be-correctly-answered-using-ai) -- Faculty create questions AI cannot answer correctly
+- [Gemini LaTeX formatting issues](https://support.google.com/gemini/thread/348090436) -- Inconsistent math notation rendering
+- [RTL/LTR mixing challenges](https://www.argosmultilingual.com/blog/planning-for-rtl-languages-how-layout-content-and-qa-fit-together) -- Numerals, punctuation, and mixed-direction text layout
+- [Arabic application development challenges](https://www.monterail.com/blog/challenges-solutions-developing-english-arabic-applications) -- Bidirectional text and layout issues
+- [RAG chunking strategies](https://weaviate.io/blog/chunking-strategies-for-rag) -- Document-type-aware chunking for structured documents
+- [Vercel function limits](https://vercel.com/docs/functions/limitations) -- Timeout, memory, and body size constraints
+- [Copyright of exam papers](https://www.justanswer.com/uk-law/l9am7-simple-question-copyright-past-exam.html) -- Past papers are copyrighted; redistribution requires permission
+- Codebase inspection: `supabase/seed-exam-papers.sql`, `scripts/ingest.ts`, `src/lib/rag/retriever.ts`, `src/lib/rag/prompts.ts`, `src/lib/quiz-validator.ts`, `src/lib/quiz-types.ts`, `src/lib/rag/chain.ts`

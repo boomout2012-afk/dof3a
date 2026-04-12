@@ -1,334 +1,286 @@
-# Technology Stack: Security Hardening & Usage Limits
+# Technology Stack: v1.1 Exam Alignment & Past Papers
 
-**Project:** Dof3a (Launch Hardening Milestone)
+**Project:** Dof3a (v1.1 milestone)
 **Researched:** 2026-04-11
-**Scope:** Security headers, CSRF protection, rate limiting, per-user usage caps, input sanitization, CVE patching
+**Scope:** PDF document library, AI-generated exam solutions, bilingual French prompt engineering
+
+## Executive Summary
+
+This milestone requires no new npm dependencies. The existing stack (Supabase Storage for PDF hosting, Gemini REST API for solution generation, and the prompt system in `prompts.ts`/`prompts-i18n.ts`) covers all v1.1 requirements. The work is integration and prompt engineering, not library adoption.
 
 ---
 
-## Critical Upgrade: Next.js CVE-2025-29927
+## Recommended Stack Additions
 
-| Item | Current | Required | Action |
-|------|---------|----------|--------|
-| Next.js | 14.2.21 | 14.2.25+ (latest: 14.2.35) | **Upgrade immediately** |
+### PDF Storage & Serving: Supabase Storage (public bucket)
 
-**Why this is urgent:** CVE-2025-29927 (CVSS 9.1 Critical) allows complete bypass of all middleware-based auth/security via a crafted `x-middleware-subrequest` header. This means the existing Supabase auth middleware in `src/middleware.ts` can be entirely skipped by any attacker. Every protected route (`/dashboard`, `/chat`, `/quiz`, etc.) is reachable without authentication. Fixed in 14.2.25. The upgrade is a version bump + rebuild, no code changes needed.
+| Aspect | Decision | Rationale |
+|--------|----------|-----------|
+| **Storage backend** | Supabase Storage public bucket `exam-papers` | Already on Supabase free tier (1 GB file storage, 50 MB/file limit). PDFs served via global CDN. No new service needed. |
+| **Access model** | Public bucket | Exam papers are accessible to all authenticated users (per existing RLS policy). Public bucket gives high CDN cache-hit ratio and simple URL structure. |
+| **URL format** | `https://{project}.supabase.co/storage/v1/object/public/exam-papers/{subject}/{year}/{filename}.pdf` | Predictable, bookmarkable. Organized by subject slug and year. |
+| **Download behavior** | Append `?download` query param for forced download | Supabase Storage natively supports `?download=customname.pdf` for Content-Disposition header. |
+| **Migration from Google Drive** | Replace `docs.google.com/uc?export=download&id=...` URLs in `exam_papers.file_url` | Current seed data uses Google Drive direct-download URLs which are unreliable (rate-limited, require consent click for large files). Supabase Storage URLs are stable and CDN-backed. |
 
-**Confidence:** HIGH -- CVE confirmed by Vercel postmortem, NVD, and multiple security labs.
+**Confidence:** HIGH -- Supabase Storage docs confirm public bucket serving, CDN, and download parameter support.
 
-**Source:** [Vercel Postmortem](https://vercel.com/blog/postmortem-on-next-js-middleware-bypass), [NVD CVE-2025-29927](https://nvd.nist.gov/vuln/detail/CVE-2025-29927)
+**Free tier limits (verified):**
+- 1 GB total file storage
+- 50 MB max per file (exam papers are typically 1-5 MB, well within limits)
+- 10 GB bandwidth/month across org (5 GB cached + 5 GB uncached)
+- 36 existing papers x ~3 MB average = ~108 MB, leaving ~890 MB headroom
+
+**No new dependency needed.** `@supabase/supabase-js` (already at v2.47.0) includes the Storage client via `supabase.storage.from('exam-papers')`.
+
+### AI-Generated Exam Solutions: Gemini REST API (existing)
+
+| Aspect | Decision | Rationale |
+|--------|----------|-----------|
+| **Model** | `gemini-2.5-flash` (current default) | Already configured. Supports PDF document understanding natively. 258 tokens per PDF page -- a 10-page exam paper costs ~2,580 tokens. |
+| **PDF input method** | Inline base64 via `inlineData` field | Exam papers are <20 MB. Pass base64-encoded PDF directly in the `generateContent` request body. No File API upload step needed. |
+| **Solution storage** | Markdown in a new `exam_solutions` table | Schema already has `solution_url text` column on `exam_papers`. But storing full Markdown solutions in a dedicated table enables in-app rendering without a second file download. |
+| **Generation trigger** | Admin-initiated batch job, not user-triggered | Solution generation is expensive (full paper analysis). Generate once, store permanently. Run via `scripts/generate-solutions.ts` or API route with admin auth. |
+
+**Confidence:** HIGH -- Gemini REST API document processing docs confirm inline base64 PDF support for <20 MB files.
+
+**REST API call structure (matches existing GeminiProvider pattern):**
+```typescript
+// Extend existing GeminiProvider.generateText to accept PDF
+const body = {
+  contents: [{
+    role: "user",
+    parts: [
+      { inlineData: { mimeType: "application/pdf", data: base64PdfContent } },
+      { text: "Generate detailed solutions for each question in this exam paper..." }
+    ]
+  }],
+  systemInstruction: { parts: [{ text: solutionSystemPrompt }] }
+};
+```
+
+**No new dependency needed.** The existing `GeminiProvider` in `src/lib/ai/gemini.ts` uses raw `fetch()` against the REST API. Add a `generateFromPdf()` method using the same pattern.
+
+### Bilingual French Prompt Engineering: Prompt System (existing)
+
+| Aspect | Decision | Rationale |
+|--------|----------|-----------|
+| **Pattern** | Arabic instructions + French content (L1 metalanguage + L2 target) | Matches how Sudanese teachers actually teach French -- explaining grammar in Arabic, providing examples in French. Already partially implemented via `instructionOverride` in `SUBJECT_CURRICULUM_MAP.french`. |
+| **Prompt architecture** | Mixed-language prompts outperform monolingual by up to 49.49% | Research shows that using the student's L1 (Arabic) for instructions while keeping target language (French) content intact produces better results than all-French or all-Arabic prompts. |
+| **Implementation** | Expand `prompts-i18n.ts` with French-specific prompt templates | Add `CHAT_SYSTEM_PROMPT_FR`, `QUIZ_GENERATION_PROMPT_FR`, `STUDY_GUIDE_PROMPT_FR`, `GRADING_PROMPT_FR` that follow the bilingual pattern. |
+| **Language detection** | Add `"french"` to language routing in `getPromptLanguage()` | Currently returns `"ar"` or `"en"`. Add `"fr"` as return value, route `french` subject slug to the new French templates. |
+
+**Confidence:** MEDIUM -- The bilingual prompt pattern is well-supported by research, but the specific Arabic+French prompt wording will need iteration with real Sudanese French exam papers to tune quality.
+
+**No new dependency needed.** Pure prompt engineering changes in existing files.
 
 ---
 
-## Recommended Stack
+## Schema Changes Required
 
-### 1. Security Headers (SEC-07)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| `next.config.js` headers() | N/A (built-in) | Static security headers | Zero dependencies, Next.js native. Works for all non-dynamic headers. |
-
-**No library needed.** Security headers are static key-value pairs. Adding a dependency for this is over-engineering. Configure directly in `next.config.js` using the built-in `headers()` async function.
-
-**Headers to set:**
-
-| Header | Value | Addresses |
-|--------|-------|-----------|
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` | HSTS (Vercel already forces HTTPS, but HSTS adds preload) |
-| `X-Frame-Options` | `DENY` | Clickjacking protection |
-| `X-Content-Type-Options` | `nosniff` | MIME sniffing prevention |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | Referrer leakage control |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Feature restriction |
-| `X-DNS-Prefetch-Control` | `on` | Performance hint (safe) |
-
-**CSP (Content Security Policy) -- separate consideration:** CSP must be added via middleware (not next.config.js) because the app uses:
-- KaTeX for math rendering (needs `'unsafe-inline'` for styles or nonce-based approach)
-- Google Fonts (Cairo, Almarai) -- needs `fonts.googleapis.com` and `fonts.gstatic.com`
-- Supabase API calls -- needs the Supabase URL in `connect-src`
-
-A nonce-based CSP is the correct approach for this app, implemented in middleware.
-
-**Confidence:** HIGH -- directly from Next.js official documentation.
-
-**Source:** [Next.js headers() docs](https://nextjs.org/docs/pages/api-reference/config/next-config-js/headers), [Next.js CSP Guide](https://nextjs.org/docs/app/guides/content-security-policy)
-
----
-
-### 2. Rate Limiting -- Two Layers
-
-This app needs two distinct rate-limiting mechanisms:
-
-#### Layer 1: API Route Rate Limiting (SEC-03, brute-force protection)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| `@vercel/firewall` | 1.1.2 | Per-IP rate limiting on auth and AI routes | Free on Vercel Hobby plan (1 rule, 1M requests/month). Native Vercel integration. No external service. No Redis. |
-
-**Why `@vercel/firewall` over `@upstash/ratelimit`:**
-- The project constraint is "no paid services beyond existing Gemini API + Supabase free tier."
-- Upstash Redis free tier (500K commands/month) would work BUT adds another external dependency and account.
-- Vercel WAF rate limiting is built into the Hobby plan since May 2025 -- 1 free rule per project, 1M allowed requests/month.
-- Executes at the edge before your function even starts -- lower latency, lower compute cost.
-- The `rateLimitKey` parameter supports per-user targeting (pass `userId` from Supabase auth).
-
-**How it works:**
-1. Create a WAF rule in Vercel Dashboard (Firewall > New Rule > `@vercel/firewall` condition)
-2. In API routes, call `checkRateLimit(ruleId, { request, rateLimitKey: userId })`
-3. If `rateLimited === true`, return 429
-
-**Limitation:** Rate limit thresholds are configured in the Vercel Dashboard, not in code. This is acceptable for IP-level brute-force protection but not for tunable per-user daily caps (see Layer 2).
-
-**Confidence:** HIGH -- verified via official Vercel docs and changelog.
-
-**Source:** [Vercel Rate Limiting SDK](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk), [Hobby plan rate limiting announcement](https://vercel.com/changelog/rate-limiting-now-available-on-hobby-with-higher-included-usage-on-pro)
-
-#### Layer 2: Per-User Daily Usage Caps (SEC-10, API cost protection)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| Supabase PostgreSQL (existing) | N/A | Daily usage counters per user per feature | Already deployed. Tunable without redeployment. No new service. Consistent via row-level locking. |
-
-**Why Supabase tables over Redis/Upstash:**
-- PROJECT.md explicitly requires: "Usage limits must be tunable without redeployment (Supabase config table)."
-- The `activity_log` table already tracks per-user activity by type (`chat`, `quiz`, `guide`, `exam`).
-- Daily counts can be derived with a simple `COUNT(*) WHERE created_at >= today AND user_id = X AND activity_type = Y`.
-- Alternatively, create a dedicated `usage_limits` config table + `daily_usage` counter table for better performance.
-
-**Recommended schema:**
+### New table: `exam_solutions`
 
 ```sql
--- Config table (tunable via Supabase dashboard, no redeployment)
-CREATE TABLE public.usage_limits (
-  id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
-  feature text NOT NULL UNIQUE CHECK (feature IN ('chat', 'quiz', 'guide')),
-  daily_limit integer NOT NULL DEFAULT 50,
-  enabled boolean NOT NULL DEFAULT true,
-  updated_at timestamptz NOT NULL DEFAULT now()
+create table public.exam_solutions (
+  id uuid primary key default extensions.uuid_generate_v4(),
+  exam_paper_id uuid not null references public.exam_papers on delete cascade,
+  content text not null,              -- Markdown-formatted solutions
+  generated_by text default 'gemini', -- Model that generated it
+  status text not null default 'draft' check (status in ('draft', 'published')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(exam_paper_id)               -- One solution per paper
 );
 
--- Fast daily counter (upsert pattern, one row per user per feature per day)
-CREATE TABLE public.daily_usage (
-  user_id uuid NOT NULL REFERENCES auth.users ON DELETE CASCADE,
-  feature text NOT NULL,
-  usage_date date NOT NULL DEFAULT CURRENT_DATE,
-  count integer NOT NULL DEFAULT 1,
-  PRIMARY KEY (user_id, feature, usage_date)
-);
--- RLS: users can read their own, server inserts via service role
+alter table public.exam_solutions enable row level security;
+
+create policy "Solutions readable by authenticated users"
+  on public.exam_solutions for select
+  to authenticated
+  using (status = 'published');
 ```
 
-**Check pattern in API routes:**
+**Rationale:** Storing solutions as Markdown (not PDF) enables:
+- In-app rendering with existing `react-markdown` + `rehype-katex` pipeline
+- Easy editing/correction before publishing
+- No additional storage cost for generated content
 
-```typescript
-// 1. Read limit from config table (cache in memory for 5 min)
-// 2. Upsert daily_usage: INSERT ON CONFLICT DO UPDATE SET count = count + 1
-// 3. If count > limit, return 429 with remaining time until midnight
+### Modify `exam_papers` table
+
+```sql
+-- Add metadata columns for better filtering and RAG integration
+alter table public.exam_papers add column paper_type text default 'exam' 
+  check (paper_type in ('exam', 'model_answer', 'exam_guide'));
+alter table public.exam_papers add column has_solution boolean default false;
+alter table public.exam_papers add column storage_path text;  -- Supabase Storage path
 ```
 
-**Performance note:** PostgreSQL is fine for this. Daily usage checks are single-row lookups on a primary key. At the scale of this app (free launch, student users), this will never be a bottleneck. Redis would be premature optimization.
+### Modify `documents` table (for RAG ingestion of past papers)
 
-**Confidence:** HIGH -- standard PostgreSQL pattern, project constraints explicitly require this approach.
-
----
-
-### 3. Input Validation & Sanitization (SEC-08)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| `zod` | 3.24+ (latest: 4.3.6, but use 3.x) | API route input validation and schema enforcement | TypeScript-native, zero dependencies, already the community standard for Next.js. |
-
-**IMPORTANT: Use Zod 3.x, NOT Zod 4.x.** Zod 4 (released as `zod@4.x` on npm) is a major rewrite with breaking API changes. The stable, battle-tested version is `zod@3.24.x`. Zod 4 is too new for production use in a security-critical context.
-
-**Why Zod and not just manual checks:**
-- Every API route currently does `await req.json()` with no schema validation. This is the root cause of SEC-08.
-- Zod provides runtime type checking that matches TypeScript types -- define once, validate at boundary.
-- Transforms allow sanitization (trimming, length capping, regex filtering) in the same schema.
-- Error messages can be localized (Arabic/English).
-
-**What to validate on each API route:**
-
-| Route | Schema Needed |
-|-------|---------------|
-| `/api/chat` | `message` max 2000 chars, `subjectId` from enum, `sessionId` optional UUID |
-| `/api/quiz/generate` | `subjectId` from enum, `count` integer 1-20, `chapter` optional string max 200 |
-| `/api/guide/generate` | `subjectId` from enum, `topic` max 500 chars, `chapter` optional string max 200 |
-| `/api/quiz/submit` | `quizId` UUID, `answers` object with string values |
-| `/api/quiz/grade` | `quizId` UUID |
-
-**Confidence:** HIGH -- Zod is the de facto standard, version verified via npm.
-
-**Source:** [Zod API validation in Next.js (Dub)](https://dub.co/blog/zod-api-validation), [npm zod](https://www.npmjs.com/package/zod)
+No schema change needed. The existing `documents` + `chunks` tables support ingesting exam papers as another document type. Tag them with appropriate `subject_id` and use `chapter` field to store the year (e.g., `"2022"`) for filtering.
 
 ---
 
-### 4. XSS Sanitization for AI Output (SEC-08)
+## No New Dependencies
 
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| **No new library needed** | N/A | AI response rendering | The app uses `react-markdown` which already escapes HTML by default. |
-
-**Why NOT isomorphic-dompurify:**
-- The audit flagged "XSS in AI inputs" but the app renders AI responses through `react-markdown`, which does NOT use `dangerouslySetInnerHTML`. React-markdown parses markdown and renders React elements -- HTML tags in the markdown source are escaped by default.
-- `isomorphic-dompurify` v3.8.0 has a known ESM/CJS compatibility issue with jsdom@28 on Vercel (`ERR_REQUIRE_ESM`), requiring pinning jsdom to 25.0.1 via overrides. This is fragile.
-- If the app does NOT render raw HTML from AI responses (verified: it uses react-markdown), DOMPurify is unnecessary.
-
-**What to do instead:**
-1. Verify that no component uses `dangerouslySetInnerHTML` with AI content.
-2. Ensure `react-markdown` has `allowedElements` configured to restrict what markdown features are rendered.
-3. Sanitize user INPUT (via Zod) before it reaches the AI, not the AI output.
-
-**If raw HTML rendering is found anywhere:** Use `isomorphic-dompurify@2.16.0` (v2 line, stable) instead of v3.
-
-**Confidence:** MEDIUM -- dependent on verifying no `dangerouslySetInnerHTML` usage in the codebase.
+| Requirement | Covered By | Already Installed |
+|-------------|-----------|-------------------|
+| PDF storage/serving | Supabase Storage via `@supabase/supabase-js` | Yes (v2.47.0) |
+| PDF text extraction (for RAG ingestion) | `pdf-parse` + `tesseract.js` | Yes (v2.4.5 + v7.0.0) |
+| PDF rendering in browser (optional viewer) | `pdfjs-dist` | Yes (v4.0.379) |
+| AI solution generation | Gemini REST API via `GeminiProvider` | Yes (raw fetch) |
+| Markdown rendering of solutions | `react-markdown` + `rehype-katex` + `remark-math` | Yes |
+| Input validation | `zod` | Yes (v3.24.4) |
 
 ---
 
-### 5. CSRF Protection (SEC-01)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| Origin header validation (manual) | N/A | CSRF protection for API routes | Zero dependencies. Next.js App Router already validates Origin for Server Actions. API routes need the same check manually. |
-
-**Why NOT `@csrf-armor/nextjs` or `next-csrf`:**
-- The app uses Supabase Auth with cookie-based sessions. CSRF is a real concern for cookie-authenticated POST endpoints.
-- However, all state-mutating routes are API routes (not Server Actions), so the built-in Server Action CSRF protection does not apply.
-- The simplest CSRF defense: compare `Origin` header to the app's hostname in middleware. If they don't match, reject.
-- SameSite=Lax on Supabase auth cookies provides additional defense-in-depth (Supabase SSR sets this by default).
-- A CSRF token library adds complexity without proportional benefit when Origin validation + SameSite cookies are sufficient.
-
-**Implementation:** Add to existing `middleware.ts`:
-
-```typescript
-// For POST/PUT/DELETE requests, verify Origin matches host
-const origin = request.headers.get('origin');
-const host = request.headers.get('host');
-if (['POST', 'PUT', 'DELETE'].includes(request.method)) {
-  if (origin && !origin.includes(host!)) {
-    return new Response('Forbidden', { status: 403 });
-  }
-}
-```
-
-**Confidence:** HIGH -- this is the same approach Next.js uses internally for Server Actions, documented in official blog post.
-
-**Source:** [How to Think About Security in Next.js](https://nextjs.org/blog/security-nextjs-server-components-actions)
-
----
-
-### 6. Password Policy Enforcement (SEC-04)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| Zod (same as input validation) | 3.24.x | Password strength validation on signup | Already adding Zod for input validation. Reuse for password schema. |
-| Supabase Auth config | N/A | Server-side password minimum length | Supabase Auth supports `min_password_length` in project settings. |
-
-**Combined approach:** Client-side Zod validation for UX feedback + Supabase Auth server-side minimum length as backstop.
-
-**Confidence:** HIGH.
-
----
-
-### 7. Email Verification (SEC-05)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| Supabase Auth (existing) | N/A | Email confirmation on signup | Built-in feature. Just needs to be enabled in Supabase dashboard. Zero code changes for basic flow. |
-
-**What to do:** Enable "Confirm email" in Supabase Dashboard > Auth > Settings. Supabase handles sending the confirmation email and blocking unverified logins. The free tier includes email sending for auth.
-
-**Confidence:** HIGH -- native Supabase feature.
-
----
-
-### 8. Prompt Injection Defense (SEC-09)
-
-| Technology | Version | Purpose | Why |
-|------------|---------|---------|-----|
-| System prompt hardening (no library) | N/A | Prevent prompt leakage and jailbreaks | Defense is in the prompt engineering, not a library. |
-
-**Approach:**
-1. Strengthen system prompt with explicit refusal instructions (already partially in place in `src/lib/rag/prompts.ts`).
-2. Add input filtering via Zod transforms to strip or flag suspicious patterns before they reach the AI.
-3. Do NOT use a blocklist approach (too easy to bypass) -- use the system prompt to instruct the model to stay on-topic.
-
-**Confidence:** MEDIUM -- prompt injection defense is inherently imperfect. Layered approach is best practice.
-
----
-
-## Alternatives Considered and Rejected
+## Alternatives Considered
 
 | Category | Recommended | Alternative | Why Not |
 |----------|-------------|-------------|---------|
-| Rate limiting (brute-force) | `@vercel/firewall` | `@upstash/ratelimit` + `@upstash/redis` | Adds external dependency and account. Vercel WAF is free and native. |
-| Rate limiting (usage caps) | Supabase PostgreSQL table | Upstash Redis | Project constraint: tunable via Supabase, no new services. Redis is premature optimization at this scale. |
-| CSRF | Origin validation in middleware | `@csrf-armor/nextjs` (1.4.2) | Adds complexity. Origin + SameSite=Lax is sufficient for this app's threat model. |
-| Input validation | `zod@3.24.x` | Manual `if` checks | Error-prone, no TypeScript integration, no reusable schemas. |
-| XSS sanitization | Verify react-markdown is safe | `isomorphic-dompurify` (3.8.0) | ESM/CJS compatibility issues on Vercel. react-markdown already escapes HTML. |
-| Security headers | `next.config.js` headers() | `next-secure-headers` npm package | Unmaintained library for something that's 10 lines of config. |
-| CSP | Nonce-based via middleware | Static CSP in next.config.js | App uses inline styles (KaTeX, Tailwind) -- static CSP would break rendering or require unsafe-inline. |
-| Password validation | Zod schema | `password-validator` npm | Already adding Zod. No need for single-purpose library. |
-| Email verification | Supabase Auth built-in | Resend / SendGrid | Already have Supabase. Their auth email flow works on free tier. |
+| PDF hosting | Supabase Storage (public bucket) | Keep Google Drive URLs | Drive URLs are unreliable -- rate-limited, consent screens, no CDN. Supabase Storage is already in the stack. |
+| PDF hosting | Supabase Storage (public bucket) | Vercel Blob | Adds a new service and billing. Supabase Storage is already provisioned and free. |
+| Solution format | Markdown in `exam_solutions` table | PDF generated with a library | PDFs are harder to render inline, edit, or correct. Markdown uses the existing rendering pipeline. |
+| Solution generation | Inline base64 PDF to Gemini | Gemini Files API upload | Files API adds complexity (upload, poll, reference). Inline works for <20 MB files. Exam papers are 1-5 MB. |
+| French prompts | Mixed Arabic+French templates | Fully French prompts | Students read French as L2. Arabic metalanguage improves comprehension. Research confirms 49% improvement with mixed-language prompts. |
+| French prompts | Expand `prompts-i18n.ts` | Separate prompt service | Over-engineering. The existing file pattern (`prompts.ts` + `prompts-i18n.ts`) cleanly separates language variants. |
 
 ---
 
-## Installation
+## Implementation Patterns
 
-```bash
-# Upgrade Next.js to patch CVE-2025-29927
-npm install next@14.2.35
+### Supabase Storage Integration
 
-# Input validation
-npm install zod@3.24.4
+```typescript
+// Upload a PDF to exam papers bucket (admin/script usage)
+import { createClient } from '@supabase/supabase-js';
 
-# Rate limiting (Vercel WAF SDK)
-npm install @vercel/firewall@1.1.2
+const supabase = createClient(url, serviceRoleKey);
+
+const storagePath = `${subjectSlug}/${year}/${filename}`;
+const { data, error } = await supabase.storage
+  .from('exam-papers')
+  .upload(storagePath, pdfBuffer, {
+    contentType: 'application/pdf',
+    upsert: false,
+  });
+
+// Get public URL for database storage
+const { data: { publicUrl } } = supabase.storage
+  .from('exam-papers')
+  .getPublicUrl(storagePath);
 ```
 
-**Dev dependencies:** None needed for security hardening.
+### Gemini PDF Solution Generation
 
-**Total new dependencies:** 2 (`zod`, `@vercel/firewall`). Everything else is config changes, schema changes, or using existing libraries.
+```typescript
+// Extend GeminiProvider -- add to src/lib/ai/gemini.ts
+async generateFromPdf(
+  pdfBase64: string,
+  prompt: string,
+  systemPrompt?: string
+): Promise<string> {
+  const body: Record<string, unknown> = {
+    contents: [{
+      role: "user",
+      parts: [
+        { inlineData: { mimeType: "application/pdf", data: pdfBase64 } },
+        { text: prompt }
+      ]
+    }],
+  };
+  if (systemPrompt) {
+    body.systemInstruction = { parts: [{ text: systemPrompt }] };
+  }
+  const res = await this.geminiRequest(
+    `models/${this.model}:generateContent`,
+    body
+  );
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+}
+```
+
+### French Bilingual Prompt Pattern
+
+The existing `instructionOverride` for French in `SUBJECT_CURRICULUM_MAP` already sets the right tone:
+
+> "الشرح والتعليمات بالعربية، مع تضمين المصطلحات والمفردات والنصوص الفرنسية داخل الإجابة"
+
+Expand this into full prompt templates in `prompts-i18n.ts`:
+
+```typescript
+// Key pattern: Arabic frame, French content
+export const CHAT_SYSTEM_PROMPT_FR = `أنت "دفعة"، أستاذ سوداني متمرس في تدريس اللغة الفرنسية...
+
+## أسلوب التدريس:
+- التعليمات والشرح: بالعربية دائماً
+- الأمثلة والتمارين والمصطلحات: بالفرنسية
+- ا��قواعد: اشرحها بالعربية ثم أعطِ الأمثلة بالفرنسية
+- عند ذكر مصطلح فرنسي، أضف ترجمته بالعربية بين قوسين في أول ذكر فقط
+
+Exemple de format attendu:
+- القاعدة بالعربية: "الفعل في المضارع يتصرف حسب الضمير"
+- L'exemple en français: "Je parle, tu parles, il parle"
+
+{subject_section}
+
+## السياق من الكتاب:
+{context}
+
+${INJECTION_GUARDRAIL_AR}`;
+```
+
+### Language Routing Update
+
+```typescript
+// In prompts.ts -- update getPromptLanguage()
+const ENGLISH_SUBJECT_SLUGS = new Set(["english", "english_literature"]);
+const FRENCH_SUBJECT_SLUGS = new Set(["french"]);
+
+export function getPromptLanguage(subjectSlug?: string): "ar" | "en" | "fr" {
+  if (subjectSlug && ENGLISH_SUBJECT_SLUGS.has(subjectSlug)) return "en";
+  if (subjectSlug && FRENCH_SUBJECT_SLUGS.has(subjectSlug)) return "fr";
+  return "ar";
+}
+```
+
+Then update `buildChatPrompt`, `buildQuizPrompt`, `buildStudyGuidePrompt`, and `buildGradingPrompt` to select FR templates when `lang === "fr"`.
 
 ---
 
-## What Does NOT Need a Library
+## Environment Variables
 
-| Need | Solution | Why No Library |
-|------|----------|---------------|
-| Security headers | `next.config.js` `headers()` | Static config, 15 lines |
-| CSRF protection | Origin check in middleware | 5 lines of code |
-| Usage caps | Supabase table + SQL query | Standard PostgreSQL pattern |
-| Email verification | Supabase Auth dashboard toggle | Built-in feature |
-| Password policy | Zod schema (already adding Zod) | Reuse existing dependency |
-| Prompt injection defense | System prompt hardening | Engineering, not code |
-| XSS prevention | Verify react-markdown safety | Already safe by default |
-| robots.txt | Static file in `public/` | Just a text file |
+No new environment variables needed. All existing vars cover v1.1:
+
+| Variable | Purpose | Status |
+|----------|---------|--------|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL (includes Storage) | Existing |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Client-side Supabase auth | Existing |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side RAG retrieval + Storage admin | Existing |
+| `GEMINI_API_KEY` | Gemini API for solution generation | Existing |
+| `GEMINI_MODEL` | Model selection (defaults to `gemini-2.5-flash`) | Existing |
 
 ---
 
-## Confidence Assessment
+## Cost Impact Assessment
 
-| Area | Confidence | Notes |
-|------|------------|-------|
-| Next.js CVE-2025-29927 patch | HIGH | Confirmed by Vercel, NVD, version verified via npm |
-| Security headers config | HIGH | Official Next.js documentation |
-| `@vercel/firewall` rate limiting | HIGH | Official Vercel docs, Hobby plan availability confirmed |
-| Supabase usage caps pattern | HIGH | Standard PostgreSQL, matches project constraints |
-| Zod for input validation | HIGH | Community standard, version verified |
-| CSRF via Origin validation | HIGH | Same approach Next.js uses for Server Actions |
-| react-markdown XSS safety | MEDIUM | Needs codebase verification of no `dangerouslySetInnerHTML` |
-| Prompt injection defense | MEDIUM | Inherently imperfect, best-effort layered approach |
+| Operation | Cost | Notes |
+|-----------|------|-------|
+| Supabase Storage | $0 (free tier) | ~108 MB of PDFs fits in 1 GB limit |
+| Supabase bandwidth | $0 (free tier) | 10 GB/month sufficient for student downloads |
+| Gemini solution generation | ~$0.01-0.05 per paper | One-time cost per paper. 36 papers x ~3K tokens input + ~5K tokens output. Runs once, stored permanently. |
+| Gemini RAG (ongoing) | No change | Same embedding + retrieval cost as current usage |
 
 ---
 
 ## Sources
 
-- [Vercel Postmortem on CVE-2025-29927](https://vercel.com/blog/postmortem-on-next-js-middleware-bypass)
-- [NVD CVE-2025-29927](https://nvd.nist.gov/vuln/detail/CVE-2025-29927)
-- [Vercel Rate Limiting SDK Docs](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting-sdk)
-- [Vercel Hobby Plan Rate Limiting Changelog](https://vercel.com/changelog/rate-limiting-now-available-on-hobby-with-higher-included-usage-on-pro)
-- [Next.js Security Headers Docs](https://nextjs.org/docs/pages/api-reference/config/next-config-js/headers)
-- [Next.js CSP Guide](https://nextjs.org/docs/app/guides/content-security-policy)
-- [Next.js Security Blog Post](https://nextjs.org/blog/security-nextjs-server-components-actions)
-- [Zod API Validation (Dub)](https://dub.co/blog/zod-api-validation)
-- [Upstash Redis Pricing](https://upstash.com/docs/redis/overall/pricing) -- evaluated and rejected
-- [isomorphic-dompurify npm](https://www.npmjs.com/package/isomorphic-dompurify) -- evaluated and rejected
+- [Supabase Storage Docs](https://supabase.com/docs/guides/storage) -- bucket types, CDN, RLS
+- [Supabase Storage Downloads](https://supabase.com/docs/guides/storage/serving/downloads) -- `?download` parameter, signed URLs
+- [Supabase Storage File Limits](https://supabase.com/docs/guides/storage/uploads/file-limits) -- 50 MB/file free tier limit
+- [Supabase Bandwidth Docs](https://supabase.com/docs/guides/storage/serving/bandwidth) -- 10 GB/month free tier
+- [Gemini API Document Processing](https://ai.google.dev/gemini-api/docs/document-processing) -- PDF input, 258 tokens/page, 1000 page limit
+- [Gemini File Input Methods](https://ai.google.dev/gemini-api/docs/file-input-methods) -- inline base64 vs Files API
+- [Gemini 2.5 Flash PDF Analysis](https://dev.to/gde/gemini-25-flash-analyzing-pdf-papers-directly-from-public-urls-with-the-gemini-file-api-kah) -- REST API patterns
+- [Multilingual Prompt Engineering Survey](https://arxiv.org/html/2505.11665v1) -- 49% improvement with mixed-language prompts
+- [Multilingual Semantic Alignment](https://latitude-blog.ghost.io/blog/multilingual-prompt-engineering-for-semantic-alignment/) -- L1+L2 prompt patterns

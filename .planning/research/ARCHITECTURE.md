@@ -1,529 +1,647 @@
 # Architecture Patterns
 
-**Domain:** Launch hardening for Next.js 14 + Supabase AI study app
+**Domain:** Past papers library with AI solutions, exam-aligned quizzes, and bilingual French prompts -- integrated into an existing Next.js 14 + Supabase educational app
 **Researched:** 2026-04-11
 
 ## Recommended Architecture
 
-Three concerns integrate into the existing layered architecture (Presentation / API / RAG / Data) without restructuring it. Each hooks into a specific seam that already exists.
+The v1.1 milestone adds three capabilities to an existing, well-structured layered app:
+
+1. **Past Papers Library** -- browse, filter, download PDFs; view AI-generated solutions
+2. **Exam-Aligned Quiz Generation** -- RAG retrieves past paper content to shape quiz questions
+3. **Bilingual French Prompts** -- Arabic instructions wrapping French academic content
+
+All three integrate into the existing layers (Presentation, API/Route, RAG Pipeline, Data) without introducing new infrastructure. The key architectural decisions are: migrate PDFs to Supabase Storage (replacing fragile Google Drive links), extend `exam_papers` with solution and source metadata, tag ingested past-paper chunks so the retriever can prioritize them, and extend the prompt language detection to handle French as a third output mode.
+
+### High-Level Component Map
 
 ```
-Browser Request
-      |
-      v
-+---------------------+
-|  Next.js Middleware  |  <-- Security headers, auth redirect (EXISTS)
-|  (src/middleware.ts) |  <-- ADD: rate limiting (in-memory Map)
-+---------------------+
-      |
-      v
-+---------------------+
-|  API Route Handler   |  <-- Auth check via supabase.auth.getUser() (EXISTS)
-|  (src/app/api/...)   |  <-- ADD: usage limit check (Supabase query)
-|                      |  <-- ADD: usage increment (Supabase upsert)
-+---------------------+
-      |
-      v
-+---------------------+
-|  RAG / AI Provider   |  (no changes)
-+---------------------+
-      |
-      v
-+---------------------+
-|  Supabase Database   |  <-- ADD: usage_limits table (config)
-|                      |  <-- ADD: daily_usage table (per-user counters)
-+---------------------+
+[Browser]
+   |
+   v
+[Exams Page] -----> [GET /api/exams] --------> [exam_papers table]
+   |                                                    |
+   |  (download)                                        | (file_url)
+   +---------------> [Supabase Storage: exam-papers bucket]  (direct CDN link)
+   |
+   |  (view solution)
+   +---------------> [GET /api/exams/[id]/solution] --> [exam_solutions table]
+   |                                                       |
+   |                                          (cache miss) | (pre-generated)
+   |                                                       v
+   |                                             [return "pending" status]
+   |
+[Quiz Page] -------> [POST /api/quiz/generate] --> RAG retriever (textbook + exam chunks)
+                                                       |
+                                                       v
+                                                 [buildQuizPrompt with exam context]
+                                                       |
+                                                       v
+                                                 [Gemini API]
 ```
 
 ```
-Mobile Layout
-+---------------------------+
-|  Header (fixed top)       |  <-- EXISTS, shrink-0 glass, z-50
-+---------------------------+
-|                           |
-|  Main content (scroll)    |  <-- EXISTS, flex-1 overflow-y-auto
-|                           |
-+---------------------------+
-|  Bottom Nav (fixed bottom)|  <-- EXISTS, but disappears on scroll
-+---------------------------+      FIX: change from shrink-0 to fixed/sticky
+[Solution Batch Script]                         [Exam Paper Ingest Script]
+   |                                                    |
+   v                                                    v
+[scripts/generate-solutions.ts]              [scripts/ingest.ts (extended)]
+   |                                                    |
+   | (read chunks for paper)                            | (chunk + embed)
+   | (Gemini: generate solution)                        |
+   | (write to exam_solutions)                          v
+   v                                            [documents table: source_type='exam_paper']
+[exam_solutions table]                          [chunks table: with embeddings]
 ```
 
 ### Component Boundaries
 
 | Component | Responsibility | Communicates With |
 |-----------|---------------|-------------------|
-| `src/middleware.ts` | Auth redirect, security headers, IP-based rate limiting | Next.js runtime, Supabase auth |
-| `src/lib/usage.ts` (NEW) | Check + increment daily usage counters | Supabase `daily_usage` + `usage_limits` tables |
-| `src/app/api/*/route.ts` | Feature handlers (chat, quiz, guide) -- call usage check after auth | `usage.ts`, RAG chain, Supabase |
-| `usage_limits` table (NEW) | Admin-tunable per-feature daily limits | Read by `usage.ts`, edited via Supabase dashboard |
-| `daily_usage` table (NEW) | Per-user per-feature daily counter | Written by `usage.ts` |
-| `next.config.js` | Security headers configuration | Vercel deployment |
-| Authenticated layout | Desktop sidebar + mobile bottom nav | UserProfileContext, client-side navigation |
+| `exam_papers` table (extended) | Paper metadata: subject, year, exam type, storage paths, solution status | API routes, seed scripts |
+| Supabase Storage `exam-papers` bucket | PDF file hosting with public read access | Exams page (direct download links) |
+| `exam_solutions` table (new) | Cached AI-generated solutions per paper | Solution API route |
+| `GET /api/exams` (extended) | Paper listing with filters; includes solution availability | Exams page client component |
+| `GET /api/exams/[id]/solution` (new) | Returns cached solution or "pending" status | Solution viewer component |
+| `documents` table (extended) | Adds `source_type` column to distinguish textbook vs exam paper content | Retriever (join for source filtering) |
+| RAG retriever (extended) | Retrieves chunks with optional source-type weighting | Quiz generation, chat |
+| `prompts.ts` (extended) | French bilingual prompt templates, exam-context quiz instructions | All AI-consuming routes |
+| `prompts-i18n.ts` (extended) | New `*_FR` template constants | Prompt builder functions |
+| Ingest pipeline (extended) | Ingests past paper extracted text as `source_type: 'exam_paper'` | `documents` + `chunks` tables |
 
 ### Data Flow
 
-**Usage Limit Check (on every AI-consuming request):**
+**Past Paper Browse + Download:**
 
-```
-1. API route handler receives request
-2. Auth check: supabase.auth.getUser() -> userId
-3. Call checkAndIncrementUsage(userId, "chat") from src/lib/usage.ts
-4. usage.ts queries daily_usage WHERE user_id = X AND feature = "chat" AND date = today
-5. usage.ts queries usage_limits WHERE feature = "chat" to get max_daily
-6. If count >= max_daily -> return { allowed: false, remaining: 0 }
-7. If allowed -> upsert daily_usage (increment count)
-8. Return { allowed: true, remaining: max_daily - count - 1 }
-9. API route either proceeds to RAG or returns 429 with remaining info
-```
+1. Student opens `/exams` page
+2. Client fetches `GET /api/exams?subjectId=X&year=Y` (existing route, enhanced with new columns)
+3. API returns papers with `has_solution` computed flag and Supabase Storage URLs
+4. Student clicks download -- browser opens Supabase Storage public URL directly
+5. No streaming through Next.js server (avoids Vercel function timeout and egress costs)
 
-**Security Middleware Chain Order:**
+**AI Solution Viewing:**
 
-```
-1. Security headers (set on every response via next.config.js headers())
-2. Middleware fires (src/middleware.ts):
-   a. Rate limit check (IP-based, in-memory Map) -- reject 429 if exceeded
-   b. Supabase auth session refresh (existing cookie management)
-   c. Auth redirect logic (existing protected/auth path checks)
-3. API route fires:
-   a. supabase.auth.getUser() (existing)
-   b. Usage limit check via usage.ts (NEW)
-   c. Business logic (existing)
-```
+1. Student clicks "view solution" on a paper card
+2. Client fetches `GET /api/exams/{id}/solution`
+3. If solution exists in `exam_solutions` with status `published`, return it
+4. If no solution exists, return `{ status: "unavailable" }` -- never generate on demand
+5. Solution viewer renders markdown with KaTeX support (reuses existing chat markdown renderer)
+
+**AI Solution Generation (Batch -- Not On-Demand):**
+
+1. Admin runs `npx tsx scripts/generate-solutions.ts` or cron triggers it
+2. Script queries `exam_papers` rows that lack a published solution
+3. For each paper: retrieves ingested chunks for that paper's subject+year
+4. Builds a solution prompt with full paper content as context
+5. Gemini generates step-by-step solution in markdown
+6. Solution stored in `exam_solutions` table with `status: 'draft'`
+7. Admin reviews and flips to `status: 'published'` via Supabase dashboard
+
+**Exam-Aligned Quiz Generation:**
+
+1. Existing flow: `POST /api/quiz/generate` with subjectId and optional chapter
+2. Enhanced retriever call: passes `sourceTypePreference: 'exam_paper'` when no specific chapter is given
+3. Retriever returns a weighted mix: half exam-paper chunks, half textbook chunks (when exam chunks are available)
+4. Enhanced prompt: `buildQuizPrompt` already injects subject exam format metadata via `SUBJECT_CURRICULUM_MAP`; the exam-paper chunks in context naturally align generated questions with real exam patterns
+5. Result: quiz questions match real exam style because the AI sees actual exam questions as context
+
+**French Bilingual Chat/Quiz:**
+
+1. Student selects French subject, sends question
+2. `getPromptLanguage("french")` returns `"fr"` (new third language option)
+3. Prompt builder selects French template variant from `prompts-i18n.ts`
+4. Template uses Arabic for instructions/structure, French for academic content examples
+5. Quiz generation for French: question stems in Arabic, answer content in French where appropriate
+6. The existing `instructionOverride` on the `french` SUBJECT_CURRICULUM_MAP entry is preserved and continues to inject into the subject addendum
 
 ## Patterns to Follow
 
-### Pattern 1: Usage Tracking via Supabase (No Redis)
+### Pattern 1: Supabase Storage for PDF Hosting
 
-**What:** Store daily counters in a Supabase table, check and increment atomically using an RPC function. Limits are stored in a separate config table editable via Supabase dashboard.
+**What:** Store exam paper PDFs in a Supabase Storage public bucket instead of relying on Google Drive download links.
 
-**When:** Every API route that calls the AI provider (chat, quiz/generate, guide/generate).
+**Why:** Current `file_url` values are `https://docs.google.com/uc?export=download&id=...` URLs. These are fragile -- Google rate-limits bulk downloads, sometimes changes URL structures, and requires redirect-following that mobile browsers handle inconsistently. Supabase Storage provides CDN-backed delivery, stable URLs, no external dependency, and fits within the free tier (1 GB storage).
 
-**Why not Redis/Upstash:** Project constraint says free launch, no paid services. Supabase free tier includes PostgreSQL -- use it. The user volume is small (Sudanese Year 12 students, not global SaaS). A database round-trip per request is fine at this scale.
+**When:** As a first step during the papers phase, before building the browse UI.
 
-**Table design:**
+**Bucket design:**
 
-```sql
--- Admin-tunable limits (edit via Supabase dashboard, no redeployment)
-CREATE TABLE public.usage_limits (
-  id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
-  feature text NOT NULL UNIQUE CHECK (feature IN ('chat', 'quiz', 'guide')),
-  max_daily integer NOT NULL DEFAULT 20,
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-
--- Per-user daily counters
-CREATE TABLE public.daily_usage (
-  id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
-  user_id uuid NOT NULL REFERENCES auth.users ON DELETE CASCADE,
-  feature text NOT NULL CHECK (feature IN ('chat', 'quiz', 'guide')),
-  usage_date date NOT NULL DEFAULT CURRENT_DATE,
-  count integer NOT NULL DEFAULT 0,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE(user_id, feature, usage_date)
-);
-
--- Index for fast lookups
-CREATE INDEX daily_usage_lookup_idx ON public.daily_usage (user_id, feature, usage_date);
-
--- RLS: users can only see/modify their own usage
-ALTER TABLE public.daily_usage ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.usage_limits ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "Users can view own usage"
-  ON public.daily_usage FOR SELECT
-  USING (auth.uid() = user_id);
-
--- usage_limits readable by all authenticated users (it's config, not sensitive)
-CREATE POLICY "Authenticated users can read limits"
-  ON public.usage_limits FOR SELECT
-  TO authenticated
-  USING (true);
-
--- Seed default limits
-INSERT INTO public.usage_limits (feature, max_daily) VALUES
-  ('chat', 30),
-  ('quiz', 10),
-  ('guide', 10);
+```
+Bucket name: exam-papers
+Access: public (no auth required for reads)
+Path convention: {subject_slug}/{year}/{sanitized_title}.pdf
+Examples:
+  physics/2022/physics_2022_final.pdf
+  math/2021/math_specialized_2021.pdf
+  arabic/2020/arabic_2020.pdf
 ```
 
-**Atomic check-and-increment RPC:**
+**Storage setup (SQL or dashboard):**
 
 ```sql
--- Atomically check limit and increment counter; returns allowed + remaining
-CREATE OR REPLACE FUNCTION check_and_increment_usage(
-  p_user_id uuid,
-  p_feature text
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'exam-papers',
+  'exam-papers',
+  true,
+  10485760,  -- 10 MB max per file (exam PDFs are 200KB-5MB)
+  ARRAY['application/pdf']
+);
+```
+
+**RLS policy (public bucket auto-allows reads, restrict writes):**
+
+```sql
+-- Only service role can upload (no student uploads)
+-- Public bucket means SELECT is automatic; no policy needed for reads
+-- No INSERT/UPDATE/DELETE policies = only service-role key can write
+```
+
+**URL format after upload:**
+
+```
+https://{project-ref}.supabase.co/storage/v1/object/public/exam-papers/physics/2022/physics_2022_final.pdf
+```
+
+**Migration script pattern (`scripts/migrate-papers-to-storage.ts`):**
+
+```typescript
+// 1. Query all exam_papers rows with Google Drive file_url
+// 2. For each: download PDF from Google Drive URL
+// 3. Upload to Supabase Storage at the path convention
+// 4. Update file_url in exam_papers to new Storage URL
+// 5. Log successes/failures, handle retries
+```
+
+**Free tier capacity:** 1 GB storage serves ~500 exam PDFs at average 2 MB each. The current corpus is 36 papers (~70 MB). Even with hussamabdin.com papers added (est. ~150 papers), well within limits.
+
+**Confidence:** HIGH -- Supabase Storage docs confirm public buckets serve via CDN with no auth. Free tier provides 1 GB, 2 GB egress/month.
+
+### Pattern 2: exam_papers Table Schema Extension
+
+**What:** Extend the existing `exam_papers` table with columns for exam type, paper type, source tracking, and solution status.
+
+**Current schema:**
+
+```sql
+exam_papers (id, subject_id, year, title, file_url, solution_url, created_at)
+```
+
+**Migration:**
+
+```sql
+-- Migration 002: exam_papers v1.1 enhancements
+ALTER TABLE public.exam_papers
+  ADD COLUMN IF NOT EXISTS exam_type text NOT NULL DEFAULT 'final'
+    CHECK (exam_type IN ('final', 'trial')),
+  ADD COLUMN IF NOT EXISTS paper_type text NOT NULL DEFAULT 'questions'
+    CHECK (paper_type IN ('questions', 'answers')),
+  ADD COLUMN IF NOT EXISTS source text DEFAULT NULL;
+
+-- Composite index for the primary browse query
+CREATE INDEX IF NOT EXISTS idx_exam_papers_browse
+  ON public.exam_papers (subject_id, year DESC, exam_type);
+
+-- Unique constraint prevents duplicate papers from different seed runs
+CREATE UNIQUE INDEX IF NOT EXISTS idx_exam_papers_dedup
+  ON public.exam_papers (subject_id, year, exam_type, paper_type)
+  WHERE source IS NOT NULL;
+```
+
+**Column rationale:**
+
+| Column | Type | Why |
+|--------|------|-----|
+| `exam_type` | `'final' \| 'trial'` | hussamabdin.com API returns this distinction. Students want to filter "real finals" vs "trial exams" |
+| `paper_type` | `'questions' \| 'answers'` | Pairs question papers with their official answer sheets without self-referential FK |
+| `source` | `text \| null` | Track origin ('hussamabdin', 'edsudan', 'manual') for dedup and attribution |
+
+**Note:** The existing `solution_url` column stays. It points to an official answer sheet PDF (when one exists). AI-generated solutions go in the separate `exam_solutions` table. This avoids conflating "official answer key PDF" with "AI-generated walkthrough".
+
+**Finding the answer sheet for a question paper:**
+
+```sql
+-- No foreign key needed. Query by matching attributes:
+SELECT * FROM exam_papers
+WHERE subject_id = :subjectId
+  AND year = :year
+  AND exam_type = :examType
+  AND paper_type = 'answers';
+```
+
+### Pattern 3: Separate exam_solutions Table
+
+**What:** Store AI-generated solutions in a dedicated table rather than inline in `exam_papers`.
+
+**Why:** Solutions are large markdown documents (5-20 KB each), generated asynchronously by batch script, may be regenerated as the AI model improves, and have their own lifecycle (draft vs published). Keeping them separate avoids bloating the frequently-queried `exam_papers` table.
+
+```sql
+CREATE TABLE public.exam_solutions (
+  id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
+  exam_paper_id uuid NOT NULL REFERENCES public.exam_papers ON DELETE CASCADE,
+  content text NOT NULL,
+  model_version text NOT NULL DEFAULT 'gemini-2.0-flash',
+  status text NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft', 'published')),
+  generated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (exam_paper_id)
+);
+
+ALTER TABLE public.exam_solutions ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Exam solutions readable by authenticated users"
+  ON public.exam_solutions FOR SELECT
+  TO authenticated
+  USING (status = 'published');
+
+CREATE TRIGGER exam_solutions_updated_at
+  BEFORE UPDATE ON public.exam_solutions
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+```
+
+**Design decisions:**
+- `UNIQUE (exam_paper_id)`: one solution per paper. If regenerated, the row is updated (not a new row). The `updated_at` trigger tracks when.
+- `status = 'published'` in the RLS policy: students only see reviewed solutions. Draft solutions are invisible to the app until admin flips status.
+- `model_version`: tracks which Gemini model generated it, useful for deciding when to regenerate with a newer model.
+
+**API route (`src/app/api/exams/[id]/solution/route.ts`):**
+
+```typescript
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  const supabase = createServerSupabaseClient();
+  const { data: solution } = await supabase
+    .from('exam_solutions')
+    .select('content, generated_at, model_version')
+    .eq('exam_paper_id', params.id)
+    .eq('status', 'published')
+    .single();
+
+  if (!solution) {
+    return NextResponse.json({ status: 'unavailable' });
+  }
+
+  return NextResponse.json({ status: 'available', solution });
+}
+```
+
+### Pattern 4: Source-Type Tagging for Exam-Aware Retrieval
+
+**What:** Add a `source_type` column to the `documents` table so the retriever can distinguish textbook chunks from exam-paper chunks and weight them appropriately.
+
+**Why:** Quiz generation should preferentially include exam-paper chunks in context to produce exam-aligned questions. Chat should use both but can cite exam papers distinctly ("This appeared in the 2022 exam").
+
+**Schema:**
+
+```sql
+ALTER TABLE public.documents
+  ADD COLUMN IF NOT EXISTS source_type text NOT NULL DEFAULT 'textbook'
+    CHECK (source_type IN ('textbook', 'exam_paper', 'exam_guide', 'answer_key'));
+```
+
+**Retriever extension -- weighted retrieval:**
+
+The existing `match_chunks` RPC queries the `chunks` table by embedding similarity. To prefer exam content for quiz generation without building a separate index:
+
+```sql
+-- New RPC: retrieves chunks with source-type weighting
+CREATE OR REPLACE FUNCTION match_chunks_weighted(
+  query_embedding vector(768),
+  match_threshold float DEFAULT 0.5,
+  match_count int DEFAULT 8,
+  filter_subject_id uuid DEFAULT NULL,
+  prefer_source_type text DEFAULT NULL
 )
-RETURNS TABLE (allowed boolean, remaining integer, max_daily integer)
+RETURNS TABLE (
+  id uuid,
+  document_id uuid,
+  subject_id uuid,
+  content text,
+  chapter text,
+  page_number integer,
+  similarity float,
+  source_type text
+)
 LANGUAGE plpgsql
-SECURITY DEFINER
 AS $$
-DECLARE
-  v_max integer;
-  v_current integer;
 BEGIN
-  -- Get the limit for this feature
-  SELECT ul.max_daily INTO v_max
-  FROM public.usage_limits ul
-  WHERE ul.feature = p_feature;
-
-  -- Default to 20 if no config row
-  IF v_max IS NULL THEN
-    v_max := 20;
-  END IF;
-
-  -- Upsert the daily counter, returning the NEW count
-  INSERT INTO public.daily_usage (user_id, feature, usage_date, count)
-  VALUES (p_user_id, p_feature, CURRENT_DATE, 1)
-  ON CONFLICT (user_id, feature, usage_date)
-  DO UPDATE SET count = public.daily_usage.count + 1
-  RETURNING public.daily_usage.count INTO v_current;
-
-  -- If over limit, roll back the increment
-  IF v_current > v_max THEN
-    UPDATE public.daily_usage
-    SET count = count - 1
-    WHERE user_id = p_user_id AND feature = p_feature AND usage_date = CURRENT_DATE;
-
-    RETURN QUERY SELECT false, 0, v_max;
+  IF prefer_source_type IS NOT NULL THEN
+    -- Return half from preferred source, half from everything else
+    RETURN QUERY
+    (
+      SELECT c.id, c.document_id, c.subject_id, c.content, c.chapter,
+             c.page_number,
+             (1 - (c.embedding <=> query_embedding))::float AS similarity,
+             d.source_type
+      FROM public.chunks c
+      JOIN public.documents d ON c.document_id = d.id
+      WHERE (filter_subject_id IS NULL OR c.subject_id = filter_subject_id)
+        AND d.source_type = prefer_source_type
+        AND 1 - (c.embedding <=> query_embedding) > match_threshold
+      ORDER BY c.embedding <=> query_embedding
+      LIMIT match_count / 2
+    )
+    UNION ALL
+    (
+      SELECT c.id, c.document_id, c.subject_id, c.content, c.chapter,
+             c.page_number,
+             (1 - (c.embedding <=> query_embedding))::float AS similarity,
+             d.source_type
+      FROM public.chunks c
+      JOIN public.documents d ON c.document_id = d.id
+      WHERE (filter_subject_id IS NULL OR c.subject_id = filter_subject_id)
+        AND d.source_type != prefer_source_type
+        AND 1 - (c.embedding <=> query_embedding) > match_threshold
+      ORDER BY c.embedding <=> query_embedding
+      LIMIT match_count / 2
+    )
+    ORDER BY similarity DESC;
   ELSE
-    RETURN QUERY SELECT true, (v_max - v_current)::integer, v_max;
+    -- No preference: original behavior
+    RETURN QUERY
+    SELECT c.id, c.document_id, c.subject_id, c.content, c.chapter,
+           c.page_number,
+           (1 - (c.embedding <=> query_embedding))::float AS similarity,
+           d.source_type
+    FROM public.chunks c
+    JOIN public.documents d ON c.document_id = d.id
+    WHERE (filter_subject_id IS NULL OR c.subject_id = filter_subject_id)
+      AND 1 - (c.embedding <=> query_embedding) > match_threshold
+    ORDER BY c.embedding <=> query_embedding
+    LIMIT match_count;
   END IF;
 END;
 $$;
 ```
 
-**TypeScript usage helper (`src/lib/usage.ts`):**
+**TypeScript retriever changes (`src/lib/rag/retriever.ts`):**
 
 ```typescript
-import { SupabaseClient } from "@supabase/supabase-js";
+export async function retrieveRelevantChunks(
+  query: string,
+  subjectId?: string,
+  topK: number = 5,
+  preferSourceType?: 'exam_paper' | null  // NEW parameter
+): Promise<RetrievedChunk[]> {
+  // ... existing embedding + subject resolution ...
 
-type Feature = "chat" | "quiz" | "guide";
-
-interface UsageResult {
-  allowed: boolean;
-  remaining: number;
-  maxDaily: number;
-}
-
-export async function checkUsage(
-  supabase: SupabaseClient,
-  userId: string,
-  feature: Feature
-): Promise<UsageResult> {
-  const { data, error } = await supabase.rpc("check_and_increment_usage", {
-    p_user_id: userId,
-    p_feature: feature,
+  const { data, error } = await supabase.rpc("match_chunks_weighted", {
+    query_embedding: embeddingStr,
+    match_threshold: 0.5,
+    match_count: topK,
+    filter_subject_id: resolvedSubjectId,
+    prefer_source_type: preferSourceType ?? null,
   });
-
-  if (error) {
-    // Fail open: if usage check fails, allow the request
-    // but log for monitoring
-    console.error(`[usage] check failed for ${userId}/${feature}:`, error.message);
-    return { allowed: true, remaining: -1, maxDaily: -1 };
-  }
-
-  const row = data?.[0];
-  return {
-    allowed: row?.allowed ?? true,
-    remaining: row?.remaining ?? -1,
-    maxDaily: row?.max_daily ?? -1,
-  };
+  // ... existing mapping ...
 }
 ```
 
-**Integration into existing API routes (example: chat route):**
+**Quiz generation integration (`src/app/api/quiz/generate/route.ts`):**
 
 ```typescript
-// In src/app/api/chat/route.ts, after auth check:
-if (user) {
-  const usage = await checkUsage(supabase, user.id, "chat");
-  if (!usage.allowed) {
-    return new Response(
-      JSON.stringify({
-        error: "daily_limit_reached",
-        message: "وصلت للحد اليومي للمحادثات",
-        remaining: 0,
-        maxDaily: usage.maxDaily,
-      }),
-      { status: 429 }
-    );
-  }
-}
+// Existing: retrieveRelevantChunks(query, subjectId, 8)
+// Changed:  retrieveRelevantChunks(query, subjectId, 8, 'exam_paper')
+// This gives quiz generation 4 exam-paper chunks + 4 textbook chunks
 ```
 
-**Key design decisions:**
-- `SECURITY DEFINER` on the RPC lets the function bypass RLS to increment counters server-side, while RLS on the table prevents client-side manipulation.
-- Fail-open policy: if the usage check itself errors, allow the request rather than blocking students during exams. Log for monitoring.
-- The `usage_date` column uses `date` type (not timestamptz), so counters naturally reset at midnight UTC. No cron job needed.
-- The `usage_limits` table is edited directly in Supabase dashboard -- no redeployment needed to change limits.
+**Chat stays unchanged:** `retrieveRelevantChunks(question, subjectId)` -- no source preference means all sources mixed by pure similarity.
 
-### Pattern 2: In-Memory Rate Limiting in Middleware (No Redis)
+### Pattern 5: French Bilingual Prompt Architecture
 
-**What:** IP-based rate limiting using an in-memory Map in Next.js middleware, focused on auth endpoints and API routes to prevent brute force and abuse.
+**What:** Extend the prompt language system from binary (ar/en) to ternary (ar/en/fr), where French uses Arabic meta-instructions wrapping French academic content.
 
-**When:** Middleware runs on every matched request. Rate limit checks target specific path prefixes.
+**Current state analysis:**
+- `getPromptLanguage()` returns `"ar"` for French (not in `ENGLISH_SUBJECT_SLUGS`)
+- The `french` entry in `SUBJECT_CURRICULUM_MAP` has `instructionOverride` that says "explain grammar in Arabic, give examples in French"
+- This override is injected into the subject addendum by `getSubjectAddendum()`
+- Currently, French uses the full Arabic prompt template plus the override paragraph
 
-**Why in-memory, not Redis:** Vercel serverless functions are short-lived, but middleware runs at the Edge. On Vercel, Edge Middleware instances can persist across requests within the same region for a period. An in-memory Map provides reasonable protection against burst abuse. It is NOT a distributed rate limiter -- a determined attacker hitting different Edge regions could bypass it. But for a free student app launching in Sudan, this is sufficient. If abuse materializes, upgrade to Upstash later.
+**This already mostly works.** The instructionOverride approach handles the bilingual behavior for chat and study guides. The main gap is quiz generation, where question formatting needs explicit bilingual handling.
 
-**Implementation approach:**
+**Recommended approach -- minimal extension:**
+
+Step 1: Add `"fr"` as a third language return value:
 
 ```typescript
-// Rate limit state (lives in middleware Edge runtime memory)
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+// In prompts.ts
+const FRENCH_SUBJECT_SLUGS = new Set(["french"]);
 
-function checkRateLimit(
-  key: string,
-  maxRequests: number,
-  windowMs: number
-): { allowed: boolean; remaining: number } {
-  const now = Date.now();
-  const entry = rateLimitMap.get(key);
-
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, remaining: maxRequests - 1 };
-  }
-
-  if (entry.count >= maxRequests) {
-    return { allowed: false, remaining: 0 };
-  }
-
-  entry.count++;
-  return { allowed: true, remaining: maxRequests - entry.count };
-}
-
-// Periodic cleanup to prevent memory leaks
-function cleanupRateLimitMap() {
-  const now = Date.now();
-  for (const [key, entry] of rateLimitMap) {
-    if (now > entry.resetAt) rateLimitMap.delete(key);
-  }
+export function getPromptLanguage(subjectSlug?: string): "ar" | "en" | "fr" {
+  if (subjectSlug && ENGLISH_SUBJECT_SLUGS.has(subjectSlug)) return "en";
+  if (subjectSlug && FRENCH_SUBJECT_SLUGS.has(subjectSlug)) return "fr";
+  return "ar";
 }
 ```
 
-**Rate limit tiers in middleware:**
+Step 2: Add French quiz template in `prompts-i18n.ts`:
 
-| Path prefix | Max requests | Window | Reason |
-|-------------|-------------|--------|--------|
-| `/api/auth` or `/auth/` | 5 | 15 min | Brute force protection (SEC-03) |
-| `/api/chat` | 10 | 1 min | Prevent rapid-fire AI calls |
-| `/api/quiz/generate` | 5 | 1 min | Prevent rapid-fire AI calls |
-| `/api/guide/generate` | 5 | 1 min | Prevent rapid-fire AI calls |
-| Everything else | 60 | 1 min | General DoS protection |
+```typescript
+export const QUIZ_GENERATION_PROMPT_FR = `أنت أستاذ سوداني متمرس يُعدّ أسئلة اللغة الفرنسية على نمط الشهادة السودانية.
 
-**Middleware chain order (updated `src/middleware.ts`):**
+## تعليمات خاصة بمادة اللغة الفرنسية:
+- الأسئلة تُكتب بأسلوب ثنائي اللغة: التعليمات بالعربية والمحتوى الأكاديمي بالفرنسية
+- أسئلة القواعد: اشرح المطلوب بالعربية، الجمل والأمثلة بالفرنسية
+- أسئلة القراءة: النص بالفرنسية، الأسئلة بالعربية أو بالفرنسية حسب نمط الامتحان
+- أسئلة الإنشاء: التعليمات بالعربية، الإجابة المتوقعة بالفرنسية
+- خيارات الاختيار من متعدد بالفرنسية
 
+{subject_section}
+
+## السياق:
+{context}
+
+## المطلوب:
+أنشئ {count} أسئلة بصيغة JSON.
+
+{format_instructions}
+
+أرجع JSON array فقط بدون أي نص إضافي.
+
+${INJECTION_GUARDRAIL_FR}`;
 ```
-export async function middleware(request: NextRequest) {
-  // 1. Rate limit check (IP-based, fast, no DB call)
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const rateCheck = getRateLimitForPath(request.nextUrl.pathname, ip);
-  if (!rateCheck.allowed) {
-    return new NextResponse(
-      JSON.stringify({ error: "Too many requests" }),
-      { status: 429, headers: { "Retry-After": "60" } }
-    );
-  }
 
-  // 2. Supabase auth session refresh (existing logic, unchanged)
-  let supabaseResponse = NextResponse.next({ request });
-  const supabase = createServerClient(...);
-  const { data: { user } } = await supabase.auth.getUser();
+Step 3: For chat and study guides, the existing Arabic template + `instructionOverride` is sufficient. No separate French chat template needed.
 
-  // 3. Auth redirects (existing logic, unchanged)
-  if (isProtected && !user) { redirect to login }
-  if (isAuthPage && user) { redirect to dashboard }
+Step 4: Update prompt builders to handle `"fr"`:
 
-  return supabaseResponse;
+```typescript
+export function buildQuizPrompt(contextChunks, count, subjectSlug, formatCounts, topic) {
+  const lang = getPromptLanguage(subjectSlug);
+  const template = lang === "en" ? QUIZ_GENERATION_PROMPT_EN
+                 : lang === "fr" ? QUIZ_GENERATION_PROMPT_FR
+                 : QUIZ_GENERATION_PROMPT;
+  // ... rest unchanged
+}
+
+// For chat and study guide: no change needed
+// "fr" falls through to Arabic template, instructionOverride handles bilingual behavior
+export function buildChatPrompt(contextChunks, subjectSlug) {
+  const lang = getPromptLanguage(subjectSlug);
+  // For chat: French uses Arabic template (instructionOverride already handles it)
+  const template = lang === "en" ? CHAT_SYSTEM_PROMPT_EN : CHAT_SYSTEM_PROMPT;
+  // ... rest unchanged
 }
 ```
 
-### Pattern 3: Security Headers via next.config.js
+**Key design decision:** French does NOT need a fully separate chat template. The existing Arabic template + the `instructionOverride` field on the `french` subject already produces the right bilingual behavior. Only the quiz generation template needs a French variant because quiz formatting instructions are structurally different (bilingual question stems, French answer options).
 
-**What:** Add HTTP security headers addressing SEC-07 from the audit. Use `next.config.js` `headers()` function rather than middleware `NextResponse.headers` because it applies to ALL responses (static assets, pages, API routes) without middleware overhead.
+### Pattern 6: Exam Paper Ingestion into RAG
 
-**Why next.config.js, not middleware:** Middleware only runs on matched routes. Security headers should apply universally -- including `_next/static` assets and images. The `headers()` config in `next.config.js` is applied by Vercel's CDN layer, covering everything.
+**What:** Extend the existing ingest pipeline to process past exam paper text into the RAG knowledge base, tagged with `source_type: 'exam_paper'`.
 
-```javascript
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  reactStrictMode: true,
-  async headers() {
-    return [
-      {
-        source: "/(.*)",
-        headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=()",
-          },
-          {
-            key: "Strict-Transport-Security",
-            value: "max-age=63072000; includeSubDomains; preload",
-          },
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",  // Next.js needs unsafe-inline/eval
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "font-src 'self' https://fonts.gstatic.com",
-              "img-src 'self' data: blob:",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-              "frame-ancestors 'none'",
-            ].join("; "),
-          },
-        ],
-      },
-    ];
-  },
-};
+**Why:** When exam paper content is in the vector database, quiz generation naturally produces exam-aligned questions, and chat can reference real exam questions.
 
-module.exports = nextConfig;
+**The pipeline already supports this.** The existing `scripts/ingest-sudanexams.ts` ingests extracted exam text from `data/sudanexams/extractions/`. It uses the same chunker, embedder, and Supabase storage as textbook ingestion. The only change needed is setting `source_type: 'exam_paper'` on the document row.
+
+**Ingest script modification:**
+
+```typescript
+// In ingest-sudanexams.ts or a new ingest-exam-papers.ts
+const { data: doc, error: docError } = await supabase
+  .from("documents")
+  .insert({
+    subject_id: subjectUUID,
+    title: `${subjectName} - Exam ${year}`,
+    source_url: paper.fileUrl,
+    file_type: "gemini_extraction",
+    source_type: "exam_paper",  // NEW: tags this document as exam content
+    chapter: `Exam ${year}`,
+  })
+  .select("id")
+  .single();
 ```
 
-**CSP note:** Next.js App Router in production uses inline scripts for hydration, requiring `'unsafe-inline'` for `script-src`. A nonce-based CSP is possible but requires custom `_document` and middleware coordination that adds complexity. For this app's threat model (student study tool, not banking), `'unsafe-inline'` is an acceptable tradeoff. The CSP still blocks framing (clickjacking), external script injection, and limits connect-src to Supabase only.
+**Chunk metadata for exam papers:**
 
-### Pattern 4: Mobile Bottom Nav Fix (Sticky Positioning)
-
-**What:** Fix the mobile bottom nav that disappears on scroll. The current layout uses `shrink-0` inside a flex column with `h-screen`, which should work -- but the bug is that the mobile bottom sheet overlay (`fixed inset-0 z-[60]`) and its backdrop interaction causes the nav to be pushed off-screen or hidden behind content when the virtual keyboard opens or page content scrolls within the main area.
-
-**Current structure (simplified):**
-```
-div.h-screen.flex.flex-col
-  header.shrink-0          -- fixed at top
-  div.flex-1.overflow-hidden
-    aside (desktop only)
-    main.overflow-y-auto   -- scrollable content area
-  nav.md:hidden.shrink-0   -- mobile bottom nav (SHOULD be pinned but isn't always)
-```
-
-**Root cause analysis:** The layout is structurally correct -- the outer `flex-col` with `h-screen` means `shrink-0` children (header, nav) stay put while `flex-1` takes remaining space. The likely bug sources are:
-
-1. **Mobile browser chrome:** On iOS Safari and some Android browsers, the 100vh (`h-screen`) includes the URL bar height. When the URL bar collapses on scroll, the viewport shifts and the bottom nav can get pushed below the visible area.
-2. **Virtual keyboard:** When the chat input gets focus, the keyboard pushes content up, potentially shifting the nav off-screen.
-3. **Content overflow:** If a child page sets its own height/overflow that breaks the flex containment.
-
-**Fix approach -- use `dvh` (dynamic viewport height):**
-
-```css
-/* In the authenticated layout wrapper */
-.h-screen -> h-[100dvh]
-```
-
-The `dvh` unit accounts for mobile browser chrome changes (URL bar collapse/expand). This is the modern solution -- supported in all browsers since 2023. Combined with the existing flex-col + shrink-0 pattern, this pins the nav reliably.
-
-**Additional safeguard -- explicit safe area inset:**
-
-```tsx
-// Bottom nav gets safe-area padding for devices with home indicators (iPhone)
-<nav className="md:hidden shrink-0 glass border-t border-border z-50 pb-safe">
-```
-
-With a Tailwind utility:
-```javascript
-// tailwind.config.ts extend
-theme: {
-  extend: {
-    padding: {
-      safe: "env(safe-area-inset-bottom)",
-    },
-  },
-}
-```
-
-**What NOT to do:**
-- Do NOT change the nav to `fixed bottom-0`. The current flex-column architecture is correct and `fixed` positioning would require adding padding/margin to main content to prevent overlap, break RTL containment, and conflict with the mobile bottom sheet overlay.
-- Do NOT add JavaScript scroll listeners to show/hide the nav. The issue is CSS viewport calculation, not scroll detection.
+When exam papers are chunked, the `chapter` metadata should include the year and question number when extractable. Example: `chapter: "2022 السؤال الثالث"`. This allows the chat prompt's citation system to produce useful references like "This appeared in the 2022 exam, Question 3."
 
 ## Anti-Patterns to Avoid
 
-### Anti-Pattern 1: Redis/Upstash for Rate Limiting at This Scale
+### Anti-Pattern 1: Streaming PDFs Through Vercel Functions
 
-**What:** Adding a paid Redis service (Upstash, Redis Cloud) for rate limiting.
+**What:** Creating an API route that fetches a PDF from Supabase Storage and streams it to the client.
 
-**Why bad:** Project constraint is free launch. The user base is Sudanese Year 12 students -- hundreds to low thousands, not millions. In-memory rate limiting in Edge middleware + per-user Supabase counters is sufficient. Adding a paid dependency for rate limiting at this scale is over-engineering.
+**Why bad:** Vercel serverless functions have execution time limits (10s on free tier, 60s on Pro) and a 4.5 MB response body limit. Exam PDFs can reach 5-10 MB. Streaming through the function doubles bandwidth costs (Supabase egress + Vercel egress) and the function stays alive for the entire download.
 
-**Instead:** Use in-memory Map in middleware for IP-based burst protection. Use Supabase `daily_usage` table for per-user daily limits. Revisit if abuse patterns emerge post-launch.
+**Instead:** Use Supabase Storage public bucket URLs directly. The `file_url` in `exam_papers` points to the CDN URL. The browser downloads from Supabase, never touching the Next.js server. The exams page renders `<a href={paper.file_url} target="_blank">` which is what it already does.
 
-### Anti-Pattern 2: Client-Side Usage Enforcement
+### Anti-Pattern 2: Generating Solutions On-Demand Per Request
 
-**What:** Checking usage limits on the frontend and hiding UI elements when limit is reached.
+**What:** When a student clicks "view solution", triggering Gemini to generate the solution in real-time.
 
-**Why bad:** Client-side checks are trivially bypassed. A student who finds the API endpoint can call it directly, bypassing any frontend limit display.
+**Why bad:** Solution generation for a full exam paper takes 30-60 seconds of Gemini API time. This exceeds Vercel function timeouts, creates terrible UX (student stares at spinner), wastes API quota when multiple students view the same paper, and produces non-deterministic results (different students see different solutions).
 
-**Instead:** Enforce limits server-side in API routes. The frontend should display remaining usage (fetched from server) as UX, but never as the enforcement point.
+**Instead:** Pre-generate solutions in batch via `scripts/generate-solutions.ts`. Store in `exam_solutions` table. The API route only reads cached solutions. If no published solution exists, return `{ status: "unavailable" }` and show a "Solution coming soon" message. Never generate inline.
 
-### Anti-Pattern 3: CSRF Tokens for API Routes Behind Supabase Auth
+### Anti-Pattern 3: Separate RAG Index for Exam Papers
 
-**What:** Implementing traditional CSRF token generation/validation for all API endpoints.
+**What:** Creating a second vector table or a separate `match_chunks_exam` function for exam paper embeddings.
 
-**Why this is nuanced:** The audit (SEC-01) flags missing CSRF on auth forms. However, the app uses Supabase Auth which handles auth via its own SDK (not raw form POSTs). The API routes use `supabase.auth.getUser()` which validates the auth token from cookies -- not a session cookie that a CSRF attack could ride.
+**Why bad:** Fragments the knowledge base. Chat benefits from both textbook and exam content simultaneously. Maintaining two indexes doubles embedding storage and complicates retriever logic. The `chunks` table ivfflat index performs well with mixed content.
 
-**Actual risk:** The auth forms (login/signup) call `supabase.auth.signInWithPassword()` and `supabase.auth.signUp()` from client-side SDK. These go to Supabase's hosted auth endpoint (`https://<project>.supabase.co/auth/v1/`), not to the app's own API routes. CSRF on these forms would need to target Supabase's auth endpoint, which already has its own protections.
+**Instead:** Use the same `chunks` table. Tag the parent `documents` row with `source_type`. The `match_chunks_weighted` RPC handles source preference via a join, keeping a single embedding index.
 
-**What to actually do:**
-- For the app's own API routes (`/api/chat`, `/api/quiz/generate`, etc.): Validate `Origin` or `Referer` header in middleware against the app's domain. This is simpler than CSRF tokens and effective against cross-origin form submissions.
-- For auth: Supabase handles it. SEC-01 is a false positive in the context of Supabase Auth SDK usage.
+### Anti-Pattern 4: Hardcoding French Detection in API Routes
 
-```typescript
-// In middleware, after rate limit check:
-if (request.nextUrl.pathname.startsWith("/api/")) {
-  const origin = request.headers.get("origin");
-  const allowedOrigins = [
-    process.env.NEXT_PUBLIC_SITE_URL || "https://dof3a.vercel.app",
-    "http://localhost:3000",
-  ];
-  if (origin && !allowedOrigins.includes(origin)) {
-    return new NextResponse(
-      JSON.stringify({ error: "Forbidden" }),
-      { status: 403 }
-    );
-  }
-}
-```
+**What:** Adding `if (subjectId === 'french')` checks in chat, quiz, and guide API routes to toggle bilingual formatting.
 
-### Anti-Pattern 4: Putting Security Headers in Middleware
+**Why bad:** Scatters language logic across multiple files. When a new bilingual subject is added (hypothetically Arabic Literature with classical Arabic quotes), every route needs changes.
 
-**What:** Setting security headers in `middleware.ts` by modifying `NextResponse.headers`.
+**Instead:** All language-specific behavior lives in two places: `prompts.ts` (language detection + template selection) and `SUBJECT_CURRICULUM_MAP` (per-subject metadata). Routes are language-agnostic -- they call `buildChatPrompt(chunks, subjectSlug)` and the prompt system handles everything.
 
-**Why bad:** Middleware only runs on routes matching the `config.matcher` pattern. The current matcher excludes static assets (`_next/static`, images). Security headers like CSP, X-Frame-Options, and HSTS should apply to ALL responses.
+### Anti-Pattern 5: Storing Solutions as PDF Files in Storage
 
-**Instead:** Use `next.config.js` `headers()` which applies at the CDN/routing layer before middleware.
+**What:** Having the AI generate a solution, render it to PDF, and store it in Supabase Storage alongside the exam paper PDF.
+
+**Why bad:** PDFs are opaque to search, hard to update when the AI improves, cannot be rendered with KaTeX (math formatting), and double the storage requirements. The existing app already has excellent markdown rendering with KaTeX support in the chat interface.
+
+**Instead:** Store solutions as markdown text in `exam_solutions.content`. Render in the browser using the same `react-markdown` + `rehype-katex` + `remark-math` stack already used for chat messages. Solutions with math equations render beautifully, are searchable, and trivially updatable.
 
 ## Scalability Considerations
 
-| Concern | At 100 users | At 10K users | At 1M users |
-|---------|--------------|--------------|-------------|
-| Usage tracking | Supabase table (fine) | Supabase table (fine, indexed) | Move to Redis or edge counter |
-| Rate limiting | In-memory Map (fine) | In-memory Map (fine per Edge instance) | Distributed rate limiter (Upstash) |
-| Daily usage cleanup | No cleanup needed (date column) | Periodic delete of old rows (monthly cron) | Partitioned table by date |
-| Security headers | next.config.js (fine) | next.config.js (fine) | next.config.js (fine) |
+| Concern | Current (36 papers) | At 200 papers | At 1000+ papers |
+|---------|---------------------|---------------|-----------------|
+| Storage (PDFs) | ~70 MB (within 1 GB free) | ~400 MB (still free) | ~2 GB (needs Pro tier 5 GB) |
+| Listing query | No pagination needed | Add cursor pagination | Pagination + composite index |
+| Solution generation | Manual batch, ~30 min | Batch with rate limiting, ~3 hrs | Queue system (pg_cron) |
+| RAG chunks from exams | ~500 chunks added | ~3K chunks added | ~15K chunks; increase ivfflat lists |
+| Embedding cost | ~$0.01 per paper (Gemini embedding) | ~$2 total | ~$10 total |
+| Solution storage | ~180 KB (5 KB * 36) | ~1 MB | ~5 MB (trivial in PostgreSQL) |
 
-## Build Order Implications
+## Integration Points with Existing Architecture
 
-The three concerns have minimal dependencies on each other and can be built in parallel, but there is a logical ordering for integration testing:
+### Existing Code Requiring Changes
 
-1. **Security headers in next.config.js** -- Zero-risk, no code dependencies, instant value. Deploy first.
-2. **Supabase tables + RPC function** -- Database migration must land before usage tracking code. Deploy the SQL migration early.
-3. **Usage tracking helper (`src/lib/usage.ts`)** -- Depends on step 2 tables existing.
-4. **Middleware updates (rate limiting + origin check)** -- Independent of usage tracking. Can be done in parallel with step 3.
-5. **API route integration** -- Wire `checkUsage()` into chat, quiz/generate, guide/generate routes. Depends on step 3.
-6. **Mobile nav fix** -- Pure CSS, independent of everything else. Can be done at any point.
-7. **Frontend usage display** -- Show remaining usage to users. Depends on step 5 (API returning remaining counts).
+| File | Change | Scope |
+|------|--------|-------|
+| `src/app/api/exams/route.ts` | Add `exam_type` filter, join `exam_solutions` for `has_solution` flag | Small |
+| `src/app/(authenticated)/exams/page.tsx` | Add solution viewer panel, exam type filter pills, paper type badges | Medium |
+| `src/lib/rag/prompts.ts` | Add `"fr"` to `getPromptLanguage()`, update `buildQuizPrompt` to select FR template | Small |
+| `src/lib/rag/prompts-i18n.ts` | Add `QUIZ_GENERATION_PROMPT_FR` constant | Small |
+| `src/lib/rag/retriever.ts` | Add `preferSourceType` parameter, call `match_chunks_weighted` | Small |
+| `src/app/api/quiz/generate/route.ts` | Pass `preferSourceType: 'exam_paper'` to retriever | Trivial |
+| `scripts/seed-hussamabdin-papers.ts` | Populate new `exam_type`, `paper_type`, `source` columns | Small |
+| `scripts/ingest-sudanexams.ts` (or new script) | Set `source_type: 'exam_paper'` on document rows | Trivial |
 
-**Critical path:** Steps 2 -> 3 -> 5 (database -> helper -> route integration) is the critical path for usage limits. Steps 1, 4, and 6 are independent and can be parallelized.
+### New Files Required
+
+| File | Purpose |
+|------|---------|
+| `supabase/migrations/002_exam_papers_v11.sql` | Schema migration: exam_papers extensions, exam_solutions table, source_type column, weighted RPC |
+| `src/app/api/exams/[id]/solution/route.ts` | GET cached solution for a paper |
+| `src/components/exams/SolutionViewer.tsx` | Renders markdown solution with KaTeX (reuses chat markdown pipeline) |
+| `src/components/exams/PaperCard.tsx` | Enhanced card with download link, solution badge, exam type label |
+| `src/components/exams/ExamFilters.tsx` | Subject + year + exam type filter component |
+| `scripts/generate-solutions.ts` | Batch AI solution generation for papers without solutions |
+| `scripts/migrate-papers-to-storage.ts` | Upload Google Drive PDFs to Supabase Storage, update URLs |
+
+### Files Requiring NO Changes
+
+These existing systems are transparent to v1.1 changes:
+
+- `src/lib/ai/` -- AI provider abstraction (already supports all needed operations)
+- `src/lib/rag/chain.ts` -- RAG chain (consumes prompts, transparent to template changes)
+- `src/lib/rag/chunker.ts` -- Chunker works identically for exam papers as textbooks
+- `src/lib/rag/embeddings.ts` -- Embedding pipeline unchanged
+- `src/lib/constants.ts` -- Subject definitions (French already listed with correct metadata)
+- `src/lib/quiz-types.ts` -- Quiz format system (French already mapped: primary short_answer, secondary essay)
+- `src/lib/quiz-validator.ts` -- Question validation logic unchanged
+- `src/lib/supabase/client.ts`, `src/lib/supabase/server.ts` -- Supabase clients unchanged
+- `src/contexts/UserProfileContext.tsx` -- Profile context unchanged
+- Auth flow, middleware, dashboard, chat page, guide page -- All unaffected
+- `src/lib/usage.ts` -- Usage limits (add 'exam_solution' feature if solution viewing should be limited)
+
+## Build Order Dependencies
+
+```
+1. Schema migration (002_exam_papers_v11.sql)
+   |
+   +-> 2a. Migrate PDFs to Supabase Storage
+   |        +-> 2b. Update seed scripts for new columns
+   |
+   +-> 3a. Add source_type to documents + ingest exam papers
+   |        +-> 4a. Extend retriever with weighted RPC
+   |                 +-> 5a. Update quiz generation to prefer exam chunks
+   |
+   +-> 3b. Create exam_solutions table
+   |        +-> 4b. Build solution generation script
+   |                 +-> 5b. Build solution viewer API + component
+   |
+   +-> 3c. Extend prompts for French bilingual
+            (independent of 3a/3b, can be done in parallel)
+
+6. Update exams page UI (depends on 2a, 5b being ready)
+```
+
+**Critical path:** 1 -> 3a -> 4a -> 5a (schema -> ingest -> retriever -> quiz alignment) is the main value chain for exam-aligned quizzes. French prompts (3c) and solution viewing (3b -> 4b -> 5b) are independent tracks.
 
 ## Sources
 
-- Existing codebase analysis: `src/middleware.ts`, `src/app/(authenticated)/layout.tsx`, `src/app/api/*/route.ts`, `supabase/schema.sql`, `next.config.js`
-- Security audit: `dof3a-security-audit.html` (14 findings, SEC-01 through SEC-14)
-- Project constraints: `.planning/PROJECT.md` (free launch, no Redis, tunable via Supabase dashboard)
-- Confidence: HIGH -- all recommendations derived from reading the actual codebase and mapping solutions to existing patterns
+- [Supabase Storage Buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals) -- bucket types, public vs private, file limits
+- [Supabase Storage Access Control](https://supabase.com/docs/guides/storage/security/access-control) -- RLS for storage.objects, ownership model
+- [Supabase Storage Serving](https://supabase.com/docs/guides/storage/serving/downloads) -- download URLs, CDN delivery
+- [Supabase Storage Limits](https://supabase.com/docs/guides/storage/uploads/file-limits) -- 50 MB file limit on free tier
+- [Supabase Storage Pricing](https://supabase.com/docs/guides/storage/pricing) -- 1 GB storage, 2 GB egress on free tier
+- Codebase analysis: `src/lib/rag/prompts.ts` (prompt templates, subject curriculum map, builder functions), `src/lib/rag/prompts-i18n.ts` (English templates, French instructionOverride already exists), `src/lib/rag/retriever.ts` (vector search via match_chunks RPC), `src/lib/rag/chain.ts` (RAG chain consuming prompts), `src/app/api/exams/route.ts` (current exam listing), `src/app/(authenticated)/exams/page.tsx` (current exams UI), `src/app/api/quiz/generate/route.ts` (quiz generation pipeline), `src/lib/quiz-types.ts` (subject format mapping), `supabase/schema.sql` (current table definitions), `scripts/seed-hussamabdin-papers.ts` (existing paper seeder with manifest structure), `scripts/ingest-sudanexams.ts` (existing exam text ingestion)
 
 ---
 
