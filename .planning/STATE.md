@@ -1,17 +1,17 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.0
-milestone_name: milestone
-status: executing
-stopped_at: Roadmap created, ready to plan Phase 1
-last_updated: "2026-04-11T20:49:50.315Z"
-last_activity: 2026-04-11 -- Phase 02 execution started
+milestone: v1.1
+milestone_name: Exam Alignment & Past Papers
+status: defining_requirements
+stopped_at: Milestone v1.1 started
+last_updated: "2026-04-12"
+last_activity: 2026-04-12 -- Milestone v1.1 started
 progress:
-  total_phases: 5
-  completed_phases: 1
-  total_plans: 5
-  completed_plans: 3
-  percent: 60
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State

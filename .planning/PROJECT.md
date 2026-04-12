@@ -24,12 +24,18 @@ Students get accurate, curriculum-aligned answers to their study questions — p
 - ✓ Document ingestion pipeline (PDF + OCR) — existing
 - ✓ Streaming chat responses via SSE — existing
 - ✓ Dashboard with progress tracking — existing
+- ✓ Security hardening (CVE patch, auth, Zod, headers, CSP, XSS fix) — v1.0
+- ✓ Daily usage limits with tunable caps — v1.0
+- ✓ Mobile navbar fix, 404, robots.txt, privacy policy — v1.0
+- ✓ Rate limiting, prompt injection guardrails — v1.0
 
 ### Active
 
-- [ ] Fix security vulnerabilities from external audit (SEC-01 through SEC-14)
-- [ ] Daily usage limits per user (chat, quiz, summary) — tunable via Supabase config table
-- [ ] Fix mobile navbar disappearing on scroll
+- [ ] French subject bilingual format (Arabic instructions + French content)
+- [ ] Quiz alignment with exam guide topics and past paper patterns
+- [ ] Past papers library (browse/download by subject and year)
+- [ ] AI-generated solutions for papers without official solutions
+- [ ] Ingest past papers into RAG for better quiz and chat quality
 
 ### Out of Scope
 
@@ -39,13 +45,25 @@ Students get accurate, curriculum-aligned answers to their study questions — p
 - Real-time collaboration — individual study tool
 - OAuth social login — email/password via Supabase auth is sufficient
 
+## Current Milestone: v1.1 Exam Alignment & Past Papers
+
+**Goal:** Make quizzes match real Sudan Certificate exams and give students access to past papers with solutions.
+
+**Target features:**
+- Fix French subject to use Arabic+French bilingual format
+- Align quiz generation with exam guide topics and past paper patterns
+- Past papers library — browse/download organized by subject and year
+- AI-generated solutions for papers without official solutions
+- Ingest exam papers into RAG for better quiz and chat quality
+
+**Source:** https://hussamabdin.com/edsudan/ (papers saved to Drive, ingested via Colab)
+
 ## Context
 
-- Built over two GSD v2 milestones — core features shipped and working
-- Deployed on Vercel at dof3a.vercel.app
-- External black-box security audit scored 5.5/10 — 14 findings (2 critical, 4 high, 5 medium, 3 low)
-- Some audit findings may be false positives (e.g., API key exposure — Gemini calls already go through server-side API routes)
-- Launching free to students — API cost protection via usage limits is the top priority
+- v1.0 shipped: security hardening, usage limits, mobile fixes — live at dof3a.vercel.app
+- Student feedback: French exams should be bilingual (Arabic+French), quizzes ask wrong topics
+- Past papers from hussamabdin.com/edsudan/ are the key source for exam alignment
+- Papers saved to Google Drive first (downloading is slow), ingested via Colab notebook
 - AI provider: Google Gemini API (server-side only, via GEMINI_API_KEY)
 - Database: Supabase (PostgreSQL + pgvector for 768-dim embeddings, RLS enabled)
 
@@ -83,4 +101,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-11 after initialization*
+*Last updated: 2026-04-12 after milestone v1.1 start*
