@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
   try {
     const { stream, sources } = await ragChatStream(
       message,
-      subjectId,
+      subjectId ?? undefined,
       chatHistory
     );
 
