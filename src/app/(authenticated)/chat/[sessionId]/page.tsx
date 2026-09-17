@@ -12,6 +12,7 @@ import {
   History,
   ArrowRight,
 } from "lucide-react";
+import { readStreamEvents } from "@/lib/stream-events";
 import MathMarkdown from "@/components/MathMarkdown";
 import CitationCard, { type Citation } from "@/components/chat/CitationCard";
 import ChatSessions from "@/components/chat/ChatSessions";
@@ -26,6 +27,7 @@ interface SessionData {
   id: string;
   title: string;
   subject_id: string | null;
+  subjects: { name_en: string } | null;
   created_at: string;
   updated_at: string;
 }
@@ -54,11 +56,14 @@ export default function ChatSessionPage() {
 
   // Load session messages
   useEffect(() => {
+    const controller = new AbortController();
     async function loadSession() {
       setLoadingSession(true);
       setLoadError(null);
       try {
-        const res = await fetch(`/api/chat/sessions/${sessionId}`);
+        const res = await fetch(`/api/chat/sessions/${sessionId}`, {
+          signal: controller.signal,
+        });
         if (!res.ok) {
           if (res.status === 404) {
             setLoadError("المحادثة غير موجودة");
@@ -68,6 +73,7 @@ export default function ChatSessionPage() {
           return;
         }
         const data = await res.json();
+        if (controller.signal.aborted) return;
         setSession(data.session);
 
         // Map DB messages to our Message type
@@ -80,31 +86,31 @@ export default function ChatSessionPage() {
             role: msg.role,
             content: msg.content,
             sources: msg.sources,
-          })
+          }),
         );
         setMessages(loadedMessages);
-
-        // Set subject from session if available
-        if (data.session.subject_id) {
-          const matchedSubject = subjects.find(
-            (s) => s.id === data.session.subject_id
-          );
-          if (matchedSubject) {
-            setSelectedSubject(matchedSubject);
-          }
-        }
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error("[ChatSessionPage] Failed to load session:", err);
         setLoadError("فشل تحميل المحادثة");
       } finally {
-        setLoadingSession(false);
+        if (!controller.signal.aborted) setLoadingSession(false);
       }
     }
 
     if (sessionId) {
       loadSession();
     }
+    return () => controller.abort();
   }, [sessionId]);
+
+  useEffect(() => {
+    setSelectedSubject(
+      subjects.find(
+        (subject) => subject.nameEn === session?.subjects?.name_en,
+      ) ?? null,
+    );
+  }, [subjects, session]);
 
   const handleNewChat = useCallback(() => {
     router.push("/chat");
@@ -130,57 +136,63 @@ export default function ChatSessionPage() {
         }),
       });
 
+      if (response.status === 429) {
+        const issue = await response.json();
+        if (issue.error === "daily_limit_reached") {
+          router.push("/limit-reached?feature=chat");
+          return;
+        }
+      }
       if (!response.ok) throw new Error("Failed to get response");
 
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
+      if (!response.body) throw new Error("تعذّر تحميل الرد. حاول مرة تانية.");
+      let completed = false;
       let assistantMessage = "";
       let currentSources: Citation[] = [];
 
       setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
       setStreaming(true);
 
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split("\n");
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-
-              if (data.type === "sources" && data.sources) {
-                currentSources = data.sources;
-              } else if (data.type === "text") {
-                assistantMessage += data.text;
-                setMessages((prev) => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = {
-                    role: "assistant",
-                    content: assistantMessage,
-                  };
-                  return updated;
-                });
-              } else if (data.type === "done") {
-                setMessages((prev) => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = {
-                    role: "assistant",
-                    content: assistantMessage,
-                    sources: currentSources,
-                  };
-                  return updated;
-                });
-              }
-            } catch {
-              // Skip malformed JSON
-            }
-          }
+      for await (const data of readStreamEvents<{
+        type: string;
+        text: string;
+        sessionId: string;
+        sources: Citation[];
+        success: boolean;
+      }>(response.body)) {
+        if (data.type === "error")
+          throw new Error("انقطع الرد. حاول مرة تانية.");
+        if (data.type === "done") completed = true;
+        if (data.type === "persist" && !data.success)
+          throw new Error(
+            "الرد ظاهر هنا، لكن تعذّر حفظ المحادثة. حاول لاحقاً.",
+          );
+        if (data.type === "sources" && data.sources) {
+          currentSources = data.sources;
+        } else if (data.type === "text") {
+          assistantMessage += data.text;
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              role: "assistant",
+              content: assistantMessage,
+            };
+            return updated;
+          });
+        } else if (data.type === "done") {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              role: "assistant",
+              content: assistantMessage,
+              sources: currentSources,
+            };
+            return updated;
+          });
         }
       }
+      if (!completed)
+        throw new Error("انقطع الرد قبل اكتماله. حاول مرة تانية.");
       setStreaming(false);
 
       // Track progress
@@ -204,6 +216,7 @@ export default function ChatSessionPage() {
       ]);
     } finally {
       setLoading(false);
+      window.dispatchEvent(new Event("usage-updated"));
     }
   }
 
@@ -233,7 +246,7 @@ export default function ChatSessionPage() {
   }
 
   return (
-    <div className="flex h-full">
+    <div className="chat-workspace flex h-full">
       {/* Main chat area */}
       <div className="flex flex-col flex-1 min-w-0">
         {/* Page sub-header */}

@@ -6,7 +6,7 @@ import { resolveSubjectId } from "../subjects";
 function createRAGClient() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 }
 
@@ -30,20 +30,15 @@ export interface RetrievedChunk {
 export async function retrieveRelevantChunks(
   query: string,
   subjectId?: string,
-  topK: number = 5
+  topK: number = 5,
 ): Promise<RetrievedChunk[]> {
   const supabase = createRAGClient();
-  const embedding = await embedText(query);
-
-  // Resolve slug → UUID if a subjectId was provided
-  let resolvedSubjectId: string | null = null;
-  if (subjectId) {
-    resolvedSubjectId = await resolveSubjectId(subjectId);
-    if (!resolvedSubjectId) {
-      console.warn(
-        `[retriever] Could not resolve subject "${subjectId}" — querying without subject filter`
-      );
-    }
+  const [embedding, resolvedSubjectId] = await Promise.all([
+    embedText(query),
+    subjectId ? resolveSubjectId(subjectId) : Promise.resolve(null),
+  ]);
+  if (subjectId && !resolvedSubjectId) {
+    throw new Error("Unknown subject for retrieval");
   }
 
   // pgvector expects a string like '[0.1,0.2,...]', not a JS array
@@ -78,6 +73,6 @@ export async function retrieveRelevantChunks(
       chapter: row.chapter,
       pageNumber: row.page_number,
       similarity: row.similarity,
-    })
+    }),
   );
 }

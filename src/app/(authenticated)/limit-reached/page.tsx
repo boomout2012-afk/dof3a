@@ -56,6 +56,12 @@ function LimitReachedContent() {
 
           {/* Back button */}
           <Link
+            href="/billing"
+            className="inline-block w-full py-3 mb-3 btn-gradient rounded-xl font-display font-bold text-center"
+          >
+            اعرف خطط دفعة مميز
+          </Link>
+          <Link
             href="/dashboard"
             className="inline-block w-full py-3 btn-gradient rounded-xl font-display font-bold transition-all text-center"
           >

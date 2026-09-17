@@ -7,7 +7,7 @@ import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { guideGenerateSchema } from "@/lib/validations/guide";
-import { checkUsage } from "@/lib/usage";
+import { checkUsage, usageUnavailableResponse } from "@/lib/usage";
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function POST(req: NextRequest) {
@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
 
   // --- Usage limit check (USG-04) ---
   const usage = await checkUsage(supabase, user.id, "guide");
+  if (usage.unavailable) return usageUnavailableResponse();
   if (!usage.allowed) {
     return NextResponse.json(
       {

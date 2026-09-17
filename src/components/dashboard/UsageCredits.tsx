@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { MessageCircle, ClipboardList, BookOpen } from "lucide-react";
 import type { UsageFeature } from "@/lib/usage";
+import { useProfile } from "@/contexts/UserProfileContext";
 
 interface UsageSummaryItem {
   feature: UsageFeature;
@@ -25,10 +27,12 @@ const FEATURE_META: Record<
 };
 
 export default function UsageCredits({ filter }: UsageCreditsProps) {
+  const { isAdminPreview } = useProfile();
   const [usage, setUsage] = useState<UsageSummaryItem[] | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (isAdminPreview) return;
     let cancelled = false;
 
     async function fetchUsage() {
@@ -36,33 +40,44 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
         const res = await fetch("/api/usage");
         if (!res.ok) throw new Error("fetch failed");
         const data: { usage: UsageSummaryItem[] } = await res.json();
-        if (!cancelled) setUsage(data.usage);
+        if (!cancelled) {
+          setUsage(data.usage);
+          setError(false);
+        }
       } catch {
         if (!cancelled) setError(true);
       }
     }
 
     fetchUsage();
+    window.addEventListener("usage-updated", fetchUsage);
     return () => {
       cancelled = true;
+      window.removeEventListener("usage-updated", fetchUsage);
     };
-  }, []);
+  }, [isAdminPreview]);
 
-  // Error state: silently hide
-  if (error) return null;
+  if (isAdminPreview) return null;
+  if (error)
+    return (
+      <p role="status" className="text-xs text-text-muted">
+        تعذّر تحميل الرصيد المتبقي حالياً.
+      </p>
+    );
 
   // Loading state
   if (!usage) {
     return (
       <div className="flex gap-3">
-        {(filter ? [filter] : (["chat", "quiz", "guide"] as UsageFeature[])).map(
-          (f) => (
-            <div
-              key={f}
-              className="h-10 flex-1 rounded-xl bg-bg-raised animate-pulse"
-            />
-          )
-        )}
+        {(filter
+          ? [filter]
+          : (["chat", "quiz", "guide"] as UsageFeature[])
+        ).map((f) => (
+          <div
+            key={f}
+            className="h-10 flex-1 rounded-xl bg-bg-raised animate-pulse"
+          />
+        ))}
       </div>
     );
   }
@@ -89,6 +104,14 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
             style={{ width: `${percent}%` }}
           />
         </div>
+        {isExhausted && (
+          <Link
+            href="/billing"
+            className="shrink-0 rounded-lg text-xs text-primary-400 underline focus-visible:ring-2 focus-visible:ring-primary-500"
+          >
+            دفعة مميز
+          </Link>
+        )}
       </div>
     );
   }

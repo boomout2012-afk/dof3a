@@ -46,12 +46,12 @@ export default function QuestionRenderer({
   return (
     <div className="glass rounded-2xl p-6 mb-4">
       {/* Question header */}
-      <p className="font-bold text-text-primary mb-4">
+      <div className="font-bold text-text-primary mb-4">
         <MathMarkdown
           content={`${questionIndex + 1}. ${question}`}
           className="prose prose-sm max-w-none text-text-primary inline"
         />
-      </p>
+      </div>
 
       {/* Input control by type */}
       {questionType === "mcq" && options ? (
@@ -126,10 +126,10 @@ function MCQInput({
               showResult && isCorrect
                 ? "border-accent-500 bg-accent-500/10"
                 : showResult && isSelected && !isCorrect
-                ? "border-red-500 bg-red-500/10"
-                : isSelected
-                ? "border-primary-500 bg-primary-500/5"
-                : "border-border hover:border-border-light"
+                  ? "border-red-500 bg-red-500/10"
+                  : isSelected
+                    ? "border-primary-500 bg-primary-500/5"
+                    : "border-border hover:border-border-light"
             }`}
           >
             <span className="font-bold text-text-muted min-w-[24px]">

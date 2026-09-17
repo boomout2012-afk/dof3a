@@ -1,4 +1,19 @@
 import type { AIProvider } from "./types";
+import { readStreamEvents } from "../stream-events";
+
+type GeminiContent = {
+  candidates?: {
+    content?: { parts?: { text?: string; thought?: boolean }[] };
+  }[];
+};
+function responseText(data: GeminiContent): string {
+  return (
+    data.candidates?.[0]?.content?.parts
+      ?.filter((part) => !part.thought)
+      .map((part) => part.text || "")
+      .join("") || ""
+  );
+}
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -7,7 +22,7 @@ function getApiKey(): string {
   if (!key) {
     throw new Error(
       "GeminiProvider: GEMINI_API_KEY is not set. " +
-        "Get one from https://aistudio.google.com/apikey"
+        "Get one from https://aistudio.google.com/apikey",
     );
   }
   return key;
@@ -34,14 +49,11 @@ export class GeminiProvider implements AIProvider {
     this.embedModel = process.env.GEMINI_EMBED_MODEL || "gemini-embedding-001";
     this.embedDimensions = parseInt(
       process.env.GEMINI_EMBED_DIMENSIONS || "768",
-      10
+      10,
     );
   }
 
-  async generateText(
-    prompt: string,
-    systemPrompt?: string
-  ): Promise<string> {
+  async generateText(prompt: string, systemPrompt?: string): Promise<string> {
     const body: Record<string, unknown> = {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
     };
@@ -51,15 +63,18 @@ export class GeminiProvider implements AIProvider {
 
     const res = await this.geminiRequest(
       `models/${this.model}:generateContent`,
-      body
+      body,
     );
     const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const text = responseText(data);
+    if (!text.trim())
+      throw new Error("GeminiProvider: No text returned by the model.");
+    return text;
   }
 
   async generateTextStream(
     prompt: string,
-    systemPrompt?: string
+    systemPrompt?: string,
   ): Promise<AsyncIterable<{ text: () => string }>> {
     const body: Record<string, unknown> = {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -70,36 +85,22 @@ export class GeminiProvider implements AIProvider {
 
     const res = await this.geminiRequest(
       `models/${this.model}:streamGenerateContent?alt=sse`,
-      body
+      body,
     );
 
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-
+    if (!res.body) throw new Error("GeminiProvider: Missing response stream.");
+    const responseBody = res.body;
     const adaptedStream = (async function* () {
-      let buffer = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const jsonStr = line.slice(6).trim();
-          if (!jsonStr) continue;
-          try {
-            const json = JSON.parse(jsonStr);
-            const content =
-              json.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            if (content) yield { text: () => content };
-          } catch {
-            // Skip malformed SSE lines
-          }
+      let receivedText = false;
+      for await (const event of readStreamEvents<GeminiContent>(responseBody)) {
+        const content = responseText(event);
+        if (content) {
+          receivedText = true;
+          yield { text: () => content };
         }
       }
+      if (!receivedText)
+        throw new Error("GeminiProvider: No text returned by the model.");
     })();
 
     return adaptedStream;
@@ -108,7 +109,7 @@ export class GeminiProvider implements AIProvider {
   async generateJSON<T>(
     prompt: string,
     schema: Record<string, unknown>,
-    systemPrompt?: string
+    systemPrompt?: string,
   ): Promise<T> {
     void schema;
 
@@ -116,12 +117,12 @@ export class GeminiProvider implements AIProvider {
     // Strip markdown code fences if present
     const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
     if (fenceMatch) text = fenceMatch[1];
-    
+
     const jsonMatch = text.match(/[\[{][\s\S]*[\]}]/);
     if (!jsonMatch) {
       throw new Error(
         "GeminiProvider: Failed to extract JSON from model response. " +
-          "The model returned text that does not contain a valid JSON structure."
+          "The model returned text that does not contain a valid JSON structure.",
       );
     }
     try {
@@ -129,7 +130,7 @@ export class GeminiProvider implements AIProvider {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       throw new Error(
-        `GeminiProvider: Malformed JSON in model response — ${message}`
+        `GeminiProvider: Malformed JSON in model response — ${message}`,
       );
     }
   }
@@ -143,14 +144,14 @@ export class GeminiProvider implements AIProvider {
 
     const res = await this.geminiRequest(
       `models/${this.embedModel}:embedContent`,
-      body
+      body,
     );
     const data = await res.json();
     const values = data.embedding?.values;
     if (!values || !Array.isArray(values)) {
       throw new Error(
         "GeminiProvider: Embedding response missing 'embedding.values'. " +
-          "Check that the model supports embeddings."
+          "Check that the model supports embeddings.",
       );
     }
     return values;
@@ -158,22 +159,28 @@ export class GeminiProvider implements AIProvider {
 
   private async geminiRequest(
     path: string,
-    body: Record<string, unknown>
+    body: Record<string, unknown>,
   ): Promise<Response> {
     const apiKey = getApiKey();
-    const url = `${GEMINI_BASE}/${path}${path.includes("?") ? "&" : "?"}key=${apiKey}`;
+    const url = `${GEMINI_BASE}/${path}`;
 
     let res: Response;
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(
+          path.includes(":embedContent") ? 10_000 : 45_000,
+        ),
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       throw new Error(
-        `GeminiProvider: Network error calling ${path} — ${message}`
+        `GeminiProvider: Network error calling ${path} — ${message}`,
       );
     }
 
@@ -186,7 +193,7 @@ export class GeminiProvider implements AIProvider {
       }
       throw new Error(
         `GeminiProvider request failed: ${res.status} ${res.statusText}` +
-          (errorBody ? ` — ${errorBody}` : "")
+          (errorBody ? ` — ${errorBody}` : ""),
       );
     }
 

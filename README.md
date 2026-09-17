@@ -1,18 +1,11 @@
-# Name
-### dof3a
+# Dof3a
 
-# Synopsis
+Arabic educational app built with Next.js and Supabase, deployed on Vercel.
 
+Install dependencies with `npm ci`, copy `.env.example` to `.env.local`, configure
+the project credentials, then run `npm run dev`.
 
-# Description
+Run `npm test`, `npm run lint`, and `npm run build` to verify changes.
 
-# Example
-
-# Install:
-`npm install dof3a`
-
-# Test:
-`npm test`
-
-#License:
-
+See [receipt payments setup and operations](docs/payments/README.md) for bank
+configuration, subscription access, daily statement reconciliation and deployment.

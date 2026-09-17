@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import {
   getSubjectsForPath,
   type AcademicPath,
@@ -24,6 +23,7 @@ export interface UserProfile {
 }
 
 interface UserProfileContextValue {
+  isAdminPreview: boolean;
   profile: UserProfile | null;
   subjects: Subject[];
   loading: boolean;
@@ -35,44 +35,58 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isAdminPreview, setIsAdminPreview] = useState(false);
   const router = useRouter();
-  const supabase = createClient();
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    let redirecting = false;
+    const controller = new AbortController();
+    setLoading(true);
+    setError(false);
 
     async function fetchProfile() {
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (!user) {
-          // Not authenticated — let Supabase auth middleware handle redirect
-          setLoading(false);
+        const response = await fetch("/api/profile", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (response.status === 401) {
+          router.replace("/auth/login");
           return;
         }
-
-        const { data, error } = await supabase
-          .from("profiles")
-          .select(
-            "id, full_name, academic_path, selected_subjects, language_preference"
-          )
-          .eq("id", user.id)
-          .single();
-
+        if (!response.ok) throw new Error("تعذّر تحميل الحساب");
+        const identity = await response.json();
         if (cancelled) return;
-
-        if (error || !data) {
-          console.error("[UserProfile] Failed to fetch profile:", error?.message);
-          setLoading(false);
+        if (identity.role) {
+          if (
+            new URLSearchParams(window.location.search).get("preview") !==
+            "student"
+          ) {
+            redirecting = true;
+            router.replace("/admin");
+            return;
+          }
+          setIsAdminPreview(true);
+          setProfile({
+            id: identity.id,
+            fullName: identity.name || "معاينة الطالب",
+            academicPath: "sciences",
+            selectedSubjects: [],
+            languagePreference: "ar",
+          });
+          setSubjects(getSubjectsForPath("sciences"));
           return;
         }
+        const data = identity.profile;
+        if (!data) throw new Error("تعذّر تحميل الملف الشخصي");
 
         const selectedSubjects: string[] = data.selected_subjects ?? [];
 
-        // Guard: incomplete onboarding → redirect to /onboarding
         if (selectedSubjects.length === 0) {
+          redirecting = true;
           router.push("/onboarding");
           // Keep loading true so children don't flash unfiltered content
           return;
@@ -88,11 +102,18 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
         };
 
         setProfile(userProfile);
-        setSubjects(getSubjectsForPath(academicPath));
+        setSubjects(
+          getSubjectsForPath(academicPath).filter((subject) =>
+            selectedSubjects.includes(subject.id),
+          ),
+        );
       } catch (err) {
-        console.error("[UserProfile] Unexpected error:", err);
-      } finally {
         if (!cancelled) {
+          setError(true);
+          console.error("[UserProfile] Unexpected error:", err);
+        }
+      } finally {
+        if (!cancelled && !redirecting) {
           setLoading(false);
         }
       }
@@ -101,14 +122,27 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     fetchProfile();
     return () => {
       cancelled = true;
+      controller.abort();
     };
-    // Fetch once on mount — onboarding redirect causes full layout remount (K007)
-    // so the dep array is empty by design
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [router, attempt]);
+
+  if (error)
+    return (
+      <div role="alert" className="m-auto p-8 text-center text-text-primary">
+        <p>تعذّر تحميل حسابك. تحقق من الاتصال وحاول تاني.</p>
+        <button
+          className="btn-gradient mt-4 rounded-xl px-5 py-3"
+          onClick={() => setAttempt((value) => value + 1)}
+        >
+          إعادة المحاولة
+        </button>
+      </div>
+    );
 
   return (
-    <UserProfileContext.Provider value={{ profile, subjects, loading }}>
+    <UserProfileContext.Provider
+      value={{ profile, subjects, loading, isAdminPreview }}
+    >
       {children}
     </UserProfileContext.Provider>
   );

@@ -13,86 +13,54 @@ interface UsageResult {
   allowed: boolean;
   remaining: number;
   dailyLimit: number;
+  unavailable: boolean;
 }
 
-/**
- * Checks and atomically increments daily usage for a user/feature pair.
- * Fails open: if the RPC errors, the request is allowed through
- * (don't block students over a monitoring failure).
- */
+const unavailable: UsageResult = { allowed: false, remaining: 0, dailyLimit: 0, unavailable: true };
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** Reserve quota before AI work. A quiz reservation also authorizes its first grading. */
 export async function checkUsage(
   supabase: SupabaseClient,
   userId: string,
-  feature: UsageFeature
+  feature: UsageFeature,
+  quizId?: string
 ): Promise<UsageResult> {
-  const { data, error } = await supabase.rpc("check_and_increment_usage", {
-    p_user_id: userId,
-    p_feature: feature,
-  });
-
-  if (error) {
-    console.error(
-      `[usage] check failed for ${userId}/${feature}:`,
-      error.message
+  try {
+    const { data, error } = await supabase.rpc(
+      quizId ? "reserve_quiz_generation" : "check_and_increment_usage",
+      quizId ? { p_user_id: userId, p_quiz_id: quizId } : { p_user_id: userId, p_feature: feature }
     );
-    return { allowed: true, remaining: -1, dailyLimit: -1 };
+    const row = data?.[0];
+    if (error || !row || typeof row.allowed !== "boolean" || !isCount(row.remaining) || !isCount(row.daily_limit)) {
+      console.error("[usage] allowance unavailable", { feature, code: error?.code });
+      return unavailable;
+    }
+    return { allowed: row.allowed, remaining: row.remaining, dailyLimit: row.daily_limit, unavailable: false };
+  } catch {
+    return unavailable;
   }
-
-  const row = data?.[0];
-
-  if (!row) {
-    console.error(`[usage] empty result for ${userId}/${feature}`);
-    return { allowed: true, remaining: -1, dailyLimit: -1 };
-  }
-
-  return {
-    allowed: row.allowed,
-    remaining: row.remaining,
-    dailyLimit: row.daily_limit,
-  };
 }
 
-/**
- * Reads current usage counts for all features WITHOUT incrementing.
- * Used by the dashboard and feature pages to display remaining credits.
- * Fails gracefully: returns default limits with zero usage on error.
- */
-export async function getUsageSummary(
-  supabase: SupabaseClient,
-  userId: string
-): Promise<UsageSummary[]> {
-  const DEFAULT_LIMITS: Record<string, number> = { chat: 5, quiz: 2, guide: 2 };
+export function usageUnavailableResponse(): Response {
+  return Response.json(
+    { error: "usage_unavailable", message: "تعذر التحقق من الرصيد الآن. حاول مرة أخرى بعد قليل.", retryable: true },
+    { status: 503, headers: { "Retry-After": "15" } }
+  );
+}
+
+/** The database supplies one consistent Khartoum-day and active-plan snapshot. */
+export async function getUsageSummary(supabase: SupabaseClient, userId: string): Promise<UsageSummary[]> {
+  const { data, error } = await supabase.rpc("get_usage_summary", { p_user_id: userId });
   const features: UsageFeature[] = ["chat", "quiz", "guide"];
-
-  // 1. Fetch all limits from usage_limits table
-  const { data: limits, error: limitsError } = await supabase
-    .from("usage_limits")
-    .select("feature, daily_limit");
-
-  if (limitsError) {
-    console.error("[usage-api] failed to fetch limits:", limitsError.message);
+  if (error || !Array.isArray(data) || data.length !== features.length) {
+    throw new Error("Usage is temporarily unavailable");
   }
-
-  // 2. Fetch today's usage for this user from daily_usage table.
-  // daily_usage.usage_date is set by the RPC using Africa/Khartoum timezone.
-  // We fetch the most recent rows per feature; if no row exists for today, used=0.
-  const { data: usage, error: usageError } = await supabase
-    .from("daily_usage")
-    .select("feature, usage_date, count")
-    .eq("user_id", userId)
-    .order("usage_date", { ascending: false });
-
-  if (usageError) {
-    console.error("[usage-api] failed to fetch daily usage:", usageError.message);
-  }
-
-  // 3. Build summary for each feature
-  return features.map((f) => {
-    const limitRow = limits?.find((l: { feature: string; daily_limit: number }) => l.feature === f);
-    const dailyLimit = limitRow?.daily_limit ?? DEFAULT_LIMITS[f] ?? 20;
-    // Find the most recent usage row for this feature
-    const usageRow = usage?.find((u: { feature: string; usage_date: string; count: number }) => u.feature === f);
-    const used = usageRow?.count ?? 0;
-    return { feature: f, used, dailyLimit, remaining: Math.max(0, dailyLimit - used) };
+  return features.map((feature) => {
+    const row = data.find((item) => item.feature === feature);
+    if (!row || !isCount(row.used) || !isCount(row.daily_limit) || !isCount(row.remaining)) {
+      throw new Error("Usage is temporarily unavailable");
+    }
+    return { feature, used: row.used, dailyLimit: row.daily_limit, remaining: row.remaining };
   });
 }

@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import PageHeading from "@/components/PageHeading";
+import UsageCredits from "@/components/dashboard/UsageCredits";
 import { useRouter } from "next/navigation";
+
+import { useState, useEffect, useCallback } from "react";
 import { useProfile } from "@/contexts/UserProfileContext";
 import {
   BookOpen,
@@ -13,7 +16,6 @@ import {
 } from "lucide-react";
 import MathMarkdown from "@/components/MathMarkdown";
 import Link from "next/link";
-import UsageCredits from "@/components/dashboard/UsageCredits";
 
 /* ---------- types ---------- */
 
@@ -22,7 +24,6 @@ interface SavedGuide {
   subject_id: string;
   chapter: string | null;
   title: string;
-  content: string;
   created_at: string;
   subjects: { name_ar: string; name_en: string; icon: string } | null;
 }
@@ -47,12 +48,14 @@ export default function GuidesPage() {
   const [tab, setTab] = useState<Tab>("generate");
   const [savedGuides, setSavedGuides] = useState<SavedGuide[]>([]);
   const [savedLoading, setSavedLoading] = useState(false);
+  const [savedError, setSavedError] = useState(false);
 
   /* ---------- generate guide ---------- */
 
   async function generateGuide() {
     if (!selectedSubject || !topic) return;
     setLoading(true);
+    setError(null);
     setGuide("");
     setGuideId(null);
 
@@ -63,27 +66,32 @@ export default function GuidesPage() {
         body: JSON.stringify({ subjectId: selectedSubject, topic }),
       });
       if (res.status === 429) {
-        router.push("/limit-reached?feature=guide");
-        return;
+        const issue = await res.json();
+        if (issue.error === "daily_limit_reached") {
+          router.push("/limit-reached?feature=guide");
+          return;
+        }
+        throw new Error("طلبات متتالية كثيرة. انتظر شوية وحاول تاني.");
       }
+      if (!res.ok) throw new Error("حدث خطأ في إنشاء الملخص. حاول مرة تانية.");
       const data = await res.json();
       setGuide(data.content || "");
+      if (data.persistenceStatus === "failed")
+        setError(
+          "الملخص جاهز، لكن تعذّر حفظه. انسخ المحتوى قبل مغادرة الصفحة.",
+        );
       setGuideId(data.guideId ?? null);
 
-      // Track progress
-      fetch("/api/progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          activityType: "guide",
-          subjectId: selectedSubject || null,
-          title: `ملخص: ${topic}`,
-        }),
-      }).catch(() => {});
-    } catch {
-      setError("حدث خطأ في إنشاء الملخص. حاول مرة تانية.");
+      // The generation endpoint records progress exactly once.
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "حدث خطأ في إنشاء الملخص. حاول مرة تانية.",
+      );
     } finally {
       setLoading(false);
+      window.dispatchEvent(new Event("usage-updated"));
     }
   }
 
@@ -91,13 +99,14 @@ export default function GuidesPage() {
 
   const loadSavedGuides = useCallback(async () => {
     setSavedLoading(true);
+    setSavedError(false);
     try {
       const res = await fetch("/api/guides");
       if (!res.ok) throw new Error("fetch failed");
       const data = await res.json();
       setSavedGuides(data.guides || []);
     } catch {
-      setSavedGuides([]);
+      setSavedError(true);
     } finally {
       setSavedLoading(false);
     }
@@ -125,10 +134,12 @@ export default function GuidesPage() {
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
-      <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <BookOpen className="h-6 w-6 text-primary-400" />
-        ملخصات دراسية
-      </h1>
+      <PageHeading
+        eyebrow="رتّب أفكارك"
+        title="المهم من غير لفّ كتير."
+        description="اختار موضوعك، واحصل على ملخص واضح ترجع ليه وقت المراجعة."
+        tone="blue"
+      />
 
       {/* Tabs */}
       <div className="flex gap-1 mb-6 p-1 bg-bg-card rounded-xl border border-border w-fit">
@@ -159,11 +170,9 @@ export default function GuidesPage() {
       {/* ===== GENERATE TAB ===== */}
       {tab === "generate" && (
         <>
-          {/* Usage credits */}
           <div className="mb-4">
-            <UsageCredits filter="guide" />
+            <UsageCredits key={guideId || "new"} filter="guide" />
           </div>
-
           {!guide && !loading && (
             <div className="glass rounded-2xl p-8 opacity-0 animate-fade-up">
               <h2 className="text-lg font-display font-bold text-text-primary mb-6">
@@ -284,6 +293,16 @@ export default function GuidesPage() {
             <div className="text-center py-16">
               <Loader2 className="h-10 w-10 animate-spin text-primary-400 mx-auto mb-3" />
               <p className="text-text-secondary">جاري التحميل...</p>
+            </div>
+          ) : savedError ? (
+            <div role="alert" className="p-6 text-center">
+              <p>تعذّر تحميل الملخصات المحفوظة.</p>
+              <button
+                onClick={() => loadSavedGuides()}
+                className="btn-gradient mt-3 px-4 py-2 rounded-xl"
+              >
+                إعادة المحاولة
+              </button>
             </div>
           ) : savedGuides.length === 0 ? (
             <div className="glass rounded-2xl p-8 text-center">

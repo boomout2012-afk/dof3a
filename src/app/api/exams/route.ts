@@ -12,7 +12,12 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
  * Returns { papers: ExamPaper[] } sorted by year desc, then title asc.
  */
 export async function GET(req: NextRequest) {
-  const supabase = createServerSupabaseClient();
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
   const yearParam = searchParams.get("year");
@@ -21,7 +26,7 @@ export async function GET(req: NextRequest) {
   let query = supabase
     .from("exam_papers")
     .select(
-      "id, subject_id, year, title, file_url, solution_url, created_at, subjects(name_ar, name_en, icon)"
+      "id, subject_id, year, title, file_url, solution_url, created_at, subjects(name_ar, name_en, icon)",
     )
     .order("year", { ascending: false })
     .order("title", { ascending: true });
@@ -43,7 +48,7 @@ export async function GET(req: NextRequest) {
     console.error("[api/exams] Failed to fetch exam papers:", error.message);
     return NextResponse.json(
       { error: "Failed to load exam papers" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 

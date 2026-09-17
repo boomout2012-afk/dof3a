@@ -3,170 +3,95 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import MathMarkdown from "@/components/MathMarkdown";
-import {
-  Loader2,
-  Check,
-  X,
-  ChevronLeft,
-  ClipboardList,
-} from "lucide-react";
-
-/* ---------- types ---------- */
+import QuestionRenderer from "@/components/quiz/QuestionRenderer";
+import type { QuestionType } from "@/lib/quiz-types";
+import { Loader2 } from "lucide-react";
 
 interface QuizQuestion {
   id: string;
   question_text: string;
-  options: Record<string, string>;
+  question_type: QuestionType;
+  options: Record<string, string> | null;
   correct_answer: string;
   user_answer: string | null;
-  explanation: string | null;
-  order_num: number;
 }
+interface QuizData { id: string; status: string; subjects: { name_ar: string } | null }
 
-interface QuizData {
-  id: string;
-  subject_id: string;
-  chapter: string | null;
-  question_count: number;
-  score: number | null;
-  status: string;
-  created_at: string;
-  subjects: { name_ar: string; name_en: string; icon: string } | null;
-}
-
-/* ---------- component ---------- */
-
+/** Saved quiz recovery also resumes partially completed grading after a page refresh. */
 export default function QuizReviewPage() {
-  const params = useParams();
+  const { quizId } = useParams<{ quizId: string }>();
   const router = useRouter();
-  const quizId = params.quizId as string;
-
   const [quiz, setQuiz] = useState<QuizData | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [locked, setLocked] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [expandedExplanation, setExpandedExplanation] = useState<number | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadQuiz() {
       try {
         const res = await fetch(`/api/quiz/${quizId}`);
-        if (!res.ok) {
-          if (res.status === 404) setError("الامتحان غير موجود");
-          else setError("حدث خطأ في تحميل الامتحان");
+        if (!res.ok) throw new Error("تعذر تحميل الاختبار.");
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.quiz.status === "completed") {
+          router.replace(`/quiz/${quizId}/results`);
           return;
         }
-        const data = await res.json();
         setQuiz(data.quiz);
         setQuestions(data.questions);
+        setAnswers(Object.fromEntries(data.questions.map((q: QuizQuestion) => [q.id, q.user_answer ?? ""])));
+        setLocked(data.questions.some((q: QuizQuestion) => q.user_answer !== null));
       } catch {
-        setError("حدث خطأ في الاتصال");
+        if (!cancelled) setError("تعذر تحميل الاختبار. حاول تحديث الصفحة.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
-    loadQuiz();
-  }, [quizId]);
+    void loadQuiz();
+    return () => { cancelled = true; };
+  }, [quizId, router]);
 
-  if (loading) {
-    return (
-      <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full text-center py-20">
-        <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
-        <p className="text-text-secondary text-lg">جاري تحميل الامتحان...</p>
-      </div>
-    );
-  }
-
-  if (error || !quiz) {
-    return (
-      <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
-        <div className="glass rounded-2xl p-8 text-center">
-          <p className="text-red-400 text-lg mb-4">{error || "الامتحان غير موجود"}</p>
-          <button
-            onClick={() => router.push("/quiz")}
-            className="text-primary-400 hover:text-primary-300 text-sm underline"
-          >
-            العودة للامتحانات
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // If quiz is completed, redirect to results
-  if (quiz.status === "completed") {
-    router.replace(`/quiz/${quizId}/results`);
-    return null;
+  async function submit() {
+    if (submitting) return;
+    setSubmitting(true);
+    setLocked(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/quiz/submit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quizId, answers: questions.map((q) => ({ questionId: q.id, answer: answers[q.id] || "" })) }),
+      });
+      const data = await res.json();
+      if (res.status === 202 || !res.ok) {
+        setError(data.message || "لم يكتمل التصحيح. أعد المحاولة بعد قليل.");
+        return;
+      }
+      router.replace(`/quiz/${quizId}/results`);
+    } catch {
+      setError("تعذر الاتصال. أعد المحاولة؛ لن يُخصم رصيد اختبار آخر.");
+    } finally { setSubmitting(false); }
   }
 
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
-      {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
-        <Link
-          href="/quiz"
-          className="p-2 rounded-lg hover:bg-bg-card transition-colors text-text-secondary"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </Link>
-        <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2">
-          <ClipboardList className="h-6 w-6 text-accent-400" />
-          {quiz.subjects?.name_ar || "امتحان"}
-          {quiz.chapter && (
-            <span className="text-text-muted text-base font-normal">
-              · {quiz.chapter}
-            </span>
-          )}
-        </h1>
-      </div>
-
-      {/* Questions */}
-      {questions.map((q, qi) => (
-        <div key={q.id} className="glass rounded-2xl p-6 mb-4">
-          <p className="font-bold text-text-primary mb-4">
-            <MathMarkdown
-              content={`${q.order_num}. ${q.question_text}`}
-              className="prose prose-sm max-w-none text-text-primary inline"
-            />
-          </p>
-          <div className="space-y-2">
-            {Object.entries(q.options).map(([key, value]) => (
-              <div
-                key={key}
-                className="w-full text-right px-4 py-3 rounded-xl border-2 border-border flex items-center gap-3"
-              >
-                <span className="font-bold text-text-muted min-w-[24px]">{key}</span>
-                <span className="flex-1 text-text-primary">
-                  <MathMarkdown
-                    content={value}
-                    className="prose prose-sm max-w-none text-text-primary inline"
-                  />
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* Explanation (shown since quiz is not yet submitted / in pending state) */}
-          {q.explanation && (
-            <>
-              <button
-                onClick={() =>
-                  setExpandedExplanation(expandedExplanation === qi ? null : qi)
-                }
-                className="mt-3 text-sm text-primary-400 hover:text-primary-300"
-              >
-                {expandedExplanation === qi ? "إخفاء الشرح" : "عرض الشرح"}
-              </button>
-              {expandedExplanation === qi && (
-                <div className="mt-3 p-4 bg-primary-500/5 border border-primary-500/20 rounded-xl text-sm text-text-secondary">
-                  <MathMarkdown content={q.explanation} />
-                </div>
-              )}
-            </>
-          )}
-        </div>
+      <Link href="/quiz" className="text-primary-400 underline">العودة للاختبارات</Link>
+      <h1 className="font-display font-bold text-2xl my-6">{quiz?.subjects?.name_ar || "متابعة الاختبار"}</h1>
+      {loading && <Loader2 aria-label="جاري التحميل" className="animate-spin mx-auto" />}
+      {locked && <p className="text-text-secondary mb-4">إجاباتك محفوظة. يمكنك متابعة التصحيح دون خصم رصيد جديد.</p>}
+      {error && <p role="status" className="p-4 rounded-xl border border-border mb-4">{error}</p>}
+      {questions.map((q, index) => (
+        <QuestionRenderer key={q.id} question={q.question_text} questionType={q.question_type}
+          questionIndex={index} options={q.options ?? undefined} correctAnswer={q.correct_answer}
+          answer={answers[q.id] || ""} submitted={false} disabled={locked || submitting}
+          onAnswerChange={(value) => { if (!locked) setAnswers((previous) => ({ ...previous, [q.id]: value })); }} />
       ))}
+      {quiz && <button onClick={submit} disabled={submitting} className="btn-gradient rounded-xl px-6 py-3 font-bold disabled:opacity-50">
+        {submitting ? "جاري التصحيح..." : locked ? "متابعة التصحيح" : "تسليم الاختبار"}
+      </button>}
     </div>
   );
 }

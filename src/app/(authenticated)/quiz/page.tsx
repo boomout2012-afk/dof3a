@@ -20,6 +20,7 @@ import {
 import Link from "next/link";
 import { fireConfettiBurst } from "@/components/Confetti";
 import UsageCredits from "@/components/dashboard/UsageCredits";
+import PageHeading from "@/components/PageHeading";
 
 /* ---------- types ---------- */
 
@@ -79,17 +80,27 @@ export default function QuizPage() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submissionLocked, setSubmissionLocked] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [expandedExplanation, setExpandedExplanation] = useState<number | null>(null);
-  const [score, setScore] = useState<{ earned: number; total: number; percent: number } | null>(null);
+  const [expandedExplanation, setExpandedExplanation] = useState<number | null>(
+    null,
+  );
+  const [score, setScore] = useState<{
+    earned: number;
+    total: number;
+    percent: number;
+  } | null>(null);
   /** Per-question result data from the submit endpoint */
-  const [resultQuestions, setResultQuestions] = useState<QuestionResultData[]>([]);
+  const [resultQuestions, setResultQuestions] = useState<QuestionResultData[]>(
+    [],
+  );
   const [error, setError] = useState<string | null>(null);
 
   /* history state */
   const [tab, setTab] = useState<Tab>("quiz");
   const [history, setHistory] = useState<QuizHistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
 
   /* ---------- derived ---------- */
 
@@ -104,6 +115,7 @@ export default function QuizPage() {
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
+    setSubmissionLocked(false);
     setScore(null);
     setQuizId(null);
     setResultQuestions([]);
@@ -120,29 +132,40 @@ export default function QuizPage() {
         }),
       });
       if (res.status === 429) {
-        router.push("/limit-reached?feature=quiz");
-        return;
+        const issue = await res.json();
+        if (issue.error === "daily_limit_reached") {
+          router.push("/limit-reached?feature=quiz");
+          return;
+        }
+        throw new Error("طلبات متتالية كثيرة. انتظر شوية وحاول تاني.");
       }
       if (!res.ok) throw new Error("generate failed");
       const data = await res.json();
       // Normalize: ensure every question has a type, defaulting to 'mcq'
-      const normalized = (data.questions || []).map((q: Record<string, unknown>) => ({
-        ...q,
-        type: (q.type || "mcq") as QuestionType,
-      }));
+      const normalized = (data.questions || []).map(
+        (q: Record<string, unknown>) => ({
+          ...q,
+          type: (q.type || "mcq") as QuestionType,
+        }),
+      );
       setQuestions(normalized);
       setQuizId(data.quizId ?? null);
-    } catch {
-      setError("حدث خطأ في إنشاء الامتحان. حاول مرة تانية.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message !== "generate failed"
+          ? cause.message
+          : "حدث خطأ في إنشاء الامتحان. حاول مرة تانية.",
+      );
     } finally {
       setLoading(false);
+      window.dispatchEvent(new Event("usage-updated"));
     }
   }
 
   /* ---------- select/change answer ---------- */
 
   function handleAnswerChange(questionIndex: number, value: string) {
-    if (submitted || submitting) return;
+    if (submitted || submitting || submissionLocked) return;
     setAnswers((prev) => ({ ...prev, [questionIndex]: value }));
   }
 
@@ -150,84 +173,54 @@ export default function QuizPage() {
 
   async function submitQuiz() {
     if (submitting) return;
+    if (!quizId) {
+      setError("تعذّر حفظ الامتحان. أنشئ امتحاناً جديداً للمحاولة.");
+      return;
+    }
     setSubmitting(true);
-
-    // If we have a quizId (authenticated + DB persisted), submit via API
-    if (quizId) {
-      try {
-        const answerEntries = questions.map((q, idx) => ({
-          questionId: q.id!,
-          answer: answers[idx] || "",
-        }));
-
-        const res = await fetch("/api/quiz/submit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quizId, answers: answerEntries }),
-        });
-
-        if (!res.ok) throw new Error("submit failed");
-        const data = await res.json();
-
-        // The submit endpoint returns per-question scoring
-        setResultQuestions(data.questions || []);
-
-        // Use weighted score from server
-        const totalEarned = (data.questions || []).reduce(
-          (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
-          0
+    setSubmissionLocked(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/quiz/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quizId,
+          answers: questions.map((q, idx) => ({
+            questionId: q.id,
+            answer: answers[idx] || "",
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 202 || !res.ok) {
+        setError(
+          data.message || "لم يكتمل التصحيح. أعد المحاولة بنفس الإجابات.",
         );
-        const totalPossible = (data.questions || []).reduce(
-          (sum: number, q: QuestionResultData) => sum + (q.maxScore ?? q.max_score ?? 1),
-          0
-        );
-
-        setScore({
-          earned: totalEarned,
-          total: totalPossible,
-          percent: data.score,
-        });
-        setSubmitted(true);
-        fireConfettiBurst();
-      } catch {
-        // Fallback to client-side scoring on submit failure
-        clientSideScore();
+        return;
       }
-    } else {
-      // Client-side scoring for unauthenticated users
-      clientSideScore();
-    }
-
-    setSubmitting(false);
-  }
-
-  function clientSideScore() {
-    // Client-side can only score MCQ questions deterministically
-    const mcqQuestions = questions.filter((q) => q.type === "mcq");
-    const mcqCorrect = mcqQuestions.reduce(
-      (acc, q, _i) => {
-        const idx = questions.indexOf(q);
-        return answers[idx] === q.correctAnswer ? acc + 1 : acc;
-      },
-      0
-    );
-
-    if (hasNonMCQ) {
-      // Can only score MCQ portion client-side
+      setResultQuestions(data.questions || []);
+      const totalEarned = (data.questions || []).reduce(
+        (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
+        0,
+      );
+      const totalPossible = (data.questions || []).reduce(
+        (sum: number, q: QuestionResultData) =>
+          sum + (q.maxScore ?? q.max_score ?? 1),
+        0,
+      );
       setScore({
-        earned: mcqCorrect,
-        total: mcqQuestions.length,
-        percent: mcqQuestions.length > 0 ? Math.round((mcqCorrect / mcqQuestions.length) * 100) : 0,
+        earned: totalEarned,
+        total: totalPossible,
+        percent: data.score,
       });
-    } else {
-      setScore({
-        earned: mcqCorrect,
-        total: questions.length,
-        percent: Math.round((mcqCorrect / questions.length) * 100),
-      });
+      setSubmitted(true);
+      fireConfettiBurst();
+    } catch {
+      setError("تعذّر الاتصال. أعد المحاولة؛ لن يُخصم رصيد إضافي للتصحيح.");
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitted(true);
-    fireConfettiBurst();
   }
 
   /* ---------- reset ---------- */
@@ -236,6 +229,7 @@ export default function QuizPage() {
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
+    setSubmissionLocked(false);
     setScore(null);
     setQuizId(null);
     setExpandedExplanation(null);
@@ -248,13 +242,14 @@ export default function QuizPage() {
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
+    setHistoryError(false);
     try {
       const res = await fetch("/api/quiz/history");
       if (!res.ok) throw new Error("history fetch failed");
       const data = await res.json();
       setHistory(data.quizzes || []);
     } catch {
-      setHistory([]);
+      setHistoryError(true);
     } finally {
       setHistoryLoading(false);
     }
@@ -268,13 +263,15 @@ export default function QuizPage() {
 
   /* ---------- helpers ---------- */
 
-  const allAnswered = questions.length > 0 && questions.every((q, idx) => {
-    const ans = answers[idx];
-    if (!ans) return false;
-    // Non-MCQ needs non-empty trimmed text
-    if (q.type !== "mcq") return ans.trim().length > 0;
-    return true;
-  });
+  const allAnswered =
+    questions.length > 0 &&
+    questions.every((q, idx) => {
+      const ans = answers[idx];
+      if (!ans) return false;
+      // Non-MCQ needs non-empty trimmed text
+      if (q.type !== "mcq") return ans.trim().length > 0;
+      return true;
+    });
 
   function formatDate(iso: string) {
     const d = new Date(iso);
@@ -310,10 +307,12 @@ export default function QuizPage() {
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
-      <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <ClipboardList className="h-6 w-6 text-accent-400" />
-        امتحان تجريبي
-      </h1>
+      <PageHeading
+        eyebrow="تدرّب بثقة"
+        title="كل محاولة، خطوة لقدّام."
+        description="اختار المادة والموضوع، وخلّينا نجهّز ليك امتحان يساعدك تعرف مستواك."
+        tone="peach"
+      />
 
       {/* Tabs */}
       <div className="flex gap-1 mb-6 p-1 bg-bg-card rounded-xl border border-border w-fit">
@@ -395,21 +394,21 @@ export default function QuizPage() {
                     >
                       كل المواضيع
                     </button>
-                    {(SUBJECT_CURRICULUM_MAP[selectedSubject]?.keyTopics || []).map(
-                      (topic) => (
-                        <button
-                          key={topic}
-                          onClick={() => setSelectedTopic(topic)}
-                          className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
-                            selectedTopic === topic
-                              ? "border-primary-500 bg-primary-500/10 text-primary-400"
-                              : "border-border bg-bg-card text-text-secondary hover:border-border-light"
-                          }`}
-                        >
-                          {topic}
-                        </button>
-                      )
-                    )}
+                    {(
+                      SUBJECT_CURRICULUM_MAP[selectedSubject]?.keyTopics || []
+                    ).map((topic) => (
+                      <button
+                        key={topic}
+                        onClick={() => setSelectedTopic(topic)}
+                        className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
+                          selectedTopic === topic
+                            ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                            : "border-border bg-bg-card text-text-secondary hover:border-border-light"
+                        }`}
+                      >
+                        {topic}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -459,7 +458,9 @@ export default function QuizPage() {
           {loading && (
             <div className="text-center py-20">
               <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
-              <p className="text-text-secondary text-lg">جاري إنشاء الأسئلة...</p>
+              <p className="text-text-secondary text-lg">
+                جاري إنشاء الأسئلة...
+              </p>
             </div>
           )}
 
@@ -468,7 +469,9 @@ export default function QuizPage() {
             <div className="glass rounded-2xl p-8 text-center opacity-0 animate-fade-up">
               <p className="text-red-400 text-lg font-bold mb-3">{error}</p>
               <button
-                onClick={() => { setError(null); }}
+                onClick={() => {
+                  setError(null);
+                }}
                 className="px-6 py-2.5 rounded-xl border border-border text-text-secondary hover:text-primary-400 hover:border-primary-500/30 transition-all text-sm"
               >
                 حاول مرة تانية
@@ -500,8 +503,8 @@ export default function QuizPage() {
                     {score.percent >= 70
                       ? "ممتاز! أحسنت 🎉"
                       : score.percent >= 50
-                      ? "جيد، واصل المذاكرة 💪"
-                      : "محتاج تراجع أكثر 📚"}
+                        ? "جيد، واصل المذاكرة 💪"
+                        : "محتاج تراجع أكثر 📚"}
                   </p>
                   {/* Non-MCQ disclaimer for client-side scoring */}
                   {hasNonMCQ && !quizId && submitted && (
@@ -531,7 +534,7 @@ export default function QuizPage() {
                       answer={answers[qi] || ""}
                       onAnswerChange={(val) => handleAnswerChange(qi, val)}
                       submitted={false}
-                      disabled={false}
+                      disabled={submitting || submissionLocked}
                       options={q.options}
                       correctAnswer={q.correctAnswer}
                     />
@@ -553,7 +556,9 @@ export default function QuizPage() {
                         options={rq.options}
                         explanationExpanded={expandedExplanation === qi}
                         onToggleExplanation={() =>
-                          setExpandedExplanation(expandedExplanation === qi ? null : qi)
+                          setExpandedExplanation(
+                            expandedExplanation === qi ? null : qi,
+                          )
                         }
                       />
                     ))
@@ -571,9 +576,24 @@ export default function QuizPage() {
                         options={q.options}
                         correctAnswer={q.correctAnswer}
                       />
-                    ))
-              }
+                    ))}
 
+              {error && (
+                <p
+                  role="status"
+                  className="rounded-xl border border-border p-4 mb-4 text-text-secondary"
+                >
+                  {error}
+                </p>
+              )}
+              {submissionLocked && !submitted && quizId && (
+                <Link
+                  className="block mb-4 text-primary-400 underline"
+                  href={`/quiz/${quizId}`}
+                >
+                  افتح صفحة الامتحان للمتابعة
+                </Link>
+              )}
               {/* Actions */}
               <div className="flex gap-3">
                 {!submitted ? (
@@ -614,10 +634,22 @@ export default function QuizPage() {
               <Loader2 className="h-10 w-10 animate-spin text-primary-400 mx-auto mb-3" />
               <p className="text-text-secondary">جاري التحميل...</p>
             </div>
+          ) : historyError ? (
+            <div role="alert" className="p-6 text-center">
+              <p>تعذّر تحميل سجل الامتحانات.</p>
+              <button
+                className="btn-gradient mt-3 px-4 py-2 rounded-xl"
+                onClick={() => loadHistory()}
+              >
+                إعادة المحاولة
+              </button>
+            </div>
           ) : history.length === 0 ? (
             <div className="glass rounded-2xl p-8 text-center">
               <Trophy className="h-12 w-12 text-text-muted mx-auto mb-4" />
-              <p className="text-text-secondary text-lg mb-2">لا توجد امتحانات سابقة</p>
+              <p className="text-text-secondary text-lg mb-2">
+                لا توجد امتحانات سابقة
+              </p>
               <p className="text-text-muted text-sm">
                 ابدأ أول امتحان من تبويب &quot;امتحان جديد&quot;
               </p>
@@ -638,11 +670,14 @@ export default function QuizPage() {
                       {quiz.subjects?.name_ar || "مادة غير معروفة"}
                     </p>
                     <p className="text-text-muted text-sm">
-                      {quiz.question_count} أسئلة · {formatDate(quiz.created_at)}
+                      {quiz.question_count} أسئلة ·{" "}
+                      {formatDate(quiz.created_at)}
                     </p>
                   </div>
                   <div className="text-left shrink-0 flex items-center gap-2">
-                    <span className={`text-lg font-bold ${scoreColor(quiz.score)}`}>
+                    <span
+                      className={`text-lg font-bold ${scoreColor(quiz.score)}`}
+                    >
                       {quiz.score}%
                     </span>
                     <ChevronLeft className="h-5 w-5 text-text-muted group-hover:text-text-secondary transition-colors" />

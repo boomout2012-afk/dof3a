@@ -1,0 +1,38 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import type { PaymentStatement, StatementRow } from "@/lib/payments/types";
+import { khartoumISO, localInput, money, paymentRequest } from "./client";
+import { ActionButton, Field, fieldClass, Notice, panelClass } from "./ui";
+
+const blankRow = (): StatementRow => ({ transaction_reference: "", amount_minor: 0, currency: "", paid_at: "", destination_account: "", status: "unknown" });
+
+export function StatementEditor({ statement, onSaved, onClose }: { statement: PaymentStatement; onSaved: () => Promise<void>; onClose: () => void }) {
+  const [rows, setRows] = useState<StatementRow[]>(statement.rows || []);
+  const [start, setStart] = useState(localInput(statement.coverage_start));
+  const [end, setEnd] = useState(localInput(statement.coverage_end));
+  const [complete, setComplete] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  function update(index: number, patch: Partial<StatementRow>) { setRows(previous => previous.map((row, position) => position === index ? { ...row, ...patch } : row)); setConfirmed(false); }
+  const invalidRows = rows.filter(row => !row.transaction_reference?.trim() || !row.destination_account?.trim() || row.currency !== "SDG" || !Number.isSafeInteger(row.amount_minor) || row.amount_minor <= 0 || !Number.isFinite(Date.parse(row.paid_at)) || !["success", "debit", "reversal"].includes(row.status)).length;
+  const creditTotal = rows.filter(row => row.status === "success").reduce((sum, row) => sum + (Number.isFinite(row.amount_minor) ? row.amount_minor : 0), 0);
+  async function confirm(event: FormEvent) {
+    event.preventDefault(); if (busy || !confirmed || invalidRows) return;
+    setBusy(true); setError("");
+    try {
+      if (Date.parse(khartoumISO(start)) > Date.parse(khartoumISO(end))) throw new Error("بداية التغطية يجب أن تسبق نهايتها.");
+      await paymentRequest(true, { action: "confirm_statement", statementId: statement.id, rows, coverageStart: khartoumISO(start), coverageEnd: khartoumISO(end), complete });
+      await onSaved(); onClose();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذّر اعتماد الكشف."); }
+    finally { setBusy(false); }
+  }
+  return <form onSubmit={confirm} className={`${panelClass} space-y-5`}><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-text-primary">مراجعة كشف الحساب قبل اعتماده</h2><p className="mt-1 text-xs leading-6 text-text-secondary">{rows.length} حركة · إجمالي الإيداعات: {money(creditTotal)}</p></div><ActionButton secondary disabled={busy} onClick={onClose}>إغلاق المسودة</ActionButton></div><Notice>راجع كل صف مقابل ملف البنك، وصحّح الأرقام غير الواضحة. إجمالي الإيداعات يشمل الحركات الدائنة فقط. حفظ الكشف لا يسحب اشتراكات الطلاب تلقائياً.</Notice>{!!statement.issues?.length && <Notice error>{statement.issues.join("، ")}</Notice>}{error && <Notice error>{error}</Notice>}
+    <div className="grid gap-4 sm:grid-cols-2"><Field label="بداية تغطية الكشف (بتوقيت السودان)"><input type="datetime-local" required dir="ltr" className={fieldClass} value={start} onChange={event => { setStart(event.target.value); setConfirmed(false); }} /></Field><Field label="نهاية تغطية الكشف (بتوقيت السودان)"><input type="datetime-local" required dir="ltr" className={fieldClass} value={end} onChange={event => { setEnd(event.target.value); setConfirmed(false); }} /></Field></div>
+    <div className="max-h-[32rem] overflow-auto rounded-xl border border-border"><table className="w-full min-w-[64rem] text-right text-xs"><caption className="sr-only">صفوف كشف الحساب القابلة للتصحيح قبل الاعتماد</caption><thead className="sticky top-0 z-10 bg-bg-raised text-text-secondary"><tr>{["رقم العملية", "المبلغ بالجنيه", "العملة", "وقت التحويل بتوقيت السودان", "الحساب المستلم", "نوع الحركة", "حذف"].map(label => <th key={label} scope="col" className="px-3 py-3 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-border">{rows.map((row, index) => <tr key={index}><td className="p-2"><input required aria-label={`رقم العملية للصف ${index + 1}`} className={fieldClass} dir="ltr" value={row.transaction_reference || ""} onChange={event => update(index, { transaction_reference: event.target.value })} /></td><td className="p-2"><input required aria-label={`مبلغ الصف ${index + 1}`} className={fieldClass} type="number" min="0.01" step="0.01" value={Number.isFinite(row.amount_minor) && row.amount_minor > 0 ? row.amount_minor / 100 : ""} onChange={event => update(index, { amount_minor: Math.round(Number(event.target.value) * 100) })} /></td><td className="p-2"><select required aria-label={`عملة الصف ${index + 1}`} className={fieldClass} value={row.currency || ""} onChange={event => update(index, { currency: event.target.value })}><option value="">اختر</option><option value="SDG">SDG</option>{row.currency && row.currency !== "SDG" && <option value={row.currency}>{row.currency}</option>}</select></td><td className="p-2"><input required aria-label={`تاريخ الصف ${index + 1}`} type="datetime-local" dir="ltr" className={fieldClass} value={localInput(row.paid_at)} onChange={event => update(index, { paid_at: khartoumISO(event.target.value) })} /></td><td className="p-2"><input required aria-label={`حساب الصف ${index + 1}`} className={fieldClass} dir="ltr" value={row.destination_account || ""} onChange={event => update(index, { destination_account: event.target.value })} /></td><td className="p-2"><select required aria-label={`نوع حركة الصف ${index + 1}`} className={fieldClass} value={row.status || ""} onChange={event => update(index, { status: event.target.value as StatementRow["status"] })}><option value="unknown">غير واضح</option><option value="success">إيداع</option><option value="debit">خصم</option><option value="reversal">عكس حركة</option></select></td><td className="p-2"><button type="button" aria-label={`حذف الصف ${index + 1} من المسودة`} onClick={() => { setRows(rows.filter((_, position) => index !== position)); setConfirmed(false); }} className="rounded-lg p-3 text-error hover:bg-error/10 focus-visible:ring-2 focus-visible:ring-error"><Trash2 className="h-4 w-4" /></button></td></tr>)}</tbody></table>{!rows.length && <p className="p-5 text-sm leading-7 text-text-secondary">لا توجد صفوف مستخرجة. أضف الحركات يدوياً، أو اعتمد كشفاً فارغاً فقط بعد التأكد من عدم وجود حركات خلال التغطية.</p>}</div>
+    <ActionButton secondary disabled={busy} onClick={() => { setRows([...rows, blankRow()]); setConfirmed(false); }}><Plus className="h-4 w-4" />إضافة حركة</ActionButton>{invalidRows > 0 && <Notice error>{invalidRows} صفوف تحتاج تصحيح المبلغ أو التاريخ أو العملة أو المعرفات قبل الاعتماد.</Notice>}
+    <label className="flex items-start gap-2 text-sm leading-7 text-text-primary"><input type="checkbox" checked={complete} onChange={event => { setComplete(event.target.checked); setConfirmed(false); }} className="mt-2 h-4 w-4 accent-primary-600" /><span>هذا كشف كامل لكل الحركات خلال التغطية المحددة. اترك الخيار فارغاً إذا كان الملف جزئياً.</span></label><label className="flex items-start gap-2 text-sm leading-7 text-text-primary"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="mt-2 h-4 w-4 accent-primary-600" /><span>راجعت الحساب والتغطية والصفوف والإجمالي مقابل كشف البنك الأصلي.</span></label><ActionButton type="submit" busy={busy} disabled={!confirmed || invalidRows > 0 || !start || !end}>اعتماد الكشف وتشغيل المطابقة</ActionButton>
+  </form>;
+}

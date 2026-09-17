@@ -5,19 +5,19 @@ import { useEffect, useState } from "react";
 import { Sun, Moon } from "lucide-react";
 
 export default function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme: theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
 
   if (!mounted) {
-    return <div className="w-9 h-9" />;
+    return <div className="w-11 h-11" />;
   }
 
   return (
     <button
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      className="p-2 rounded-lg bg-bg-hover text-text-secondary hover:text-primary-400 transition-colors"
+      className="w-11 h-11 flex items-center justify-center rounded-full bg-bg-hover text-text-secondary hover:text-primary-400 transition-colors"
       aria-label="تبديل المظهر"
     >
       {theme === "dark" ? (

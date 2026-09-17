@@ -1,8 +1,16 @@
 "use client";
 
+import PageHeading from "@/components/PageHeading";
+
 import { useState, useEffect, useMemo } from "react";
 import { useProfile } from "@/contexts/UserProfileContext";
-import { FileText, Download, Calendar, Loader2, AlertTriangle } from "lucide-react";
+import {
+  FileText,
+  Download,
+  Calendar,
+  Loader2,
+  AlertTriangle,
+} from "lucide-react";
 
 interface ExamPaper {
   id: string;
@@ -32,13 +40,13 @@ export default function ExamsPage() {
       { id: "all", label: "الكل" },
       ...subjects.map((s) => ({ id: s.id, label: s.nameAr })),
     ],
-    [subjects]
+    [subjects],
   );
 
   // Build a nameEn → subject id lookup for matching exam paper subjects
   const nameEnToId = useMemo(
     () => Object.fromEntries(subjects.map((s) => [s.nameEn, s.id])),
-    [subjects]
+    [subjects],
   );
 
   useEffect(() => {
@@ -54,7 +62,7 @@ export default function ExamsPage() {
         // Filter to only show papers for subjects in the student's academic path
         const allPapers: ExamPaper[] = data.papers ?? [];
         const pathPapers = allPapers.filter(
-          (p) => p.subjects?.name_en && nameEnToId[p.subjects.name_en]
+          (p) => p.subjects?.name_en && nameEnToId[p.subjects.name_en],
         );
         setPapers(pathPapers);
       } catch (err) {
@@ -68,7 +76,7 @@ export default function ExamsPage() {
   }, [nameEnToId]);
 
   const years = Array.from(new Set(papers.map((p) => p.year))).sort(
-    (a, b) => b - a
+    (a, b) => b - a,
   );
 
   const filtered = papers.filter((p) => {
@@ -90,10 +98,12 @@ export default function ExamsPage() {
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
-      <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <FileText className="h-6 w-6 text-primary-400" />
-        أوراق الامتحانات السابقة
-      </h1>
+      <PageHeading
+        eyebrow="من قلب الشهادة"
+        title="أوراق سابقة. خبرة جديدة."
+        description="تصفّح امتحانات السنوات السابقة، وتعرّف على شكل الأسئلة."
+        tone="yellow"
+      />
 
       {/* Loading state */}
       {loading && (

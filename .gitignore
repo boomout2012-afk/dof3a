@@ -9,6 +9,7 @@
 
 # next.js
 /.next/
+/.next-*/
 /out/
 
 # production
@@ -69,3 +70,4 @@ tmp/
 # ── GSD baseline (auto-generated) ──
 .gsd-id
 .bg-shell/
+.artifacts/

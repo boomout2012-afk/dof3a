@@ -1,5 +1,7 @@
 "use client";
 
+import PageHeading from "@/components/PageHeading";
+
 import { useState, useEffect } from "react";
 import {
   BarChart3,
@@ -36,12 +38,16 @@ interface ProgressData {
 export default function ProgressPage() {
   const [data, setData] = useState<ProgressData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     fetch("/api/progress")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Progress unavailable");
+        return r.json();
+      })
       .then(setData)
-      .catch(console.error)
+      .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -53,16 +59,30 @@ export default function ProgressPage() {
     );
   }
 
-  const stats = data?.stats || { totalChats: 0, totalQuizzes: 0, totalGuides: 0 };
-  const totalActivities = stats.totalChats + stats.totalQuizzes + stats.totalGuides;
+  if (error)
+    return (
+      <div role="alert" className="p-8 text-center">
+        تعذّر تحميل تقدمك. حاول تحديث الصفحة.
+      </div>
+    );
+
+  const stats = data?.stats || {
+    totalChats: 0,
+    totalQuizzes: 0,
+    totalGuides: 0,
+  };
+  const totalActivities =
+    stats.totalChats + stats.totalQuizzes + stats.totalGuides;
 
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
-      <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <BarChart3 className="h-6 w-6 text-primary-400" />
-        تقدمك الدراسي
-      </h1>
+      <PageHeading
+        eyebrow="شوف مشوارك"
+        title="خطواتك الصغيرة بتفرق."
+        description="تابع مذاكرتك ونتائجك، واعرف وين تحتاج تركز أكتر."
+        tone="mint"
+      />
 
       {/* Overview Stats */}
       <div className="grid grid-cols-3 gap-3 mb-8">
@@ -95,10 +115,7 @@ export default function ProgressPage() {
           </h2>
           <div className="space-y-3">
             {data.progress.map((p) => (
-              <div
-                key={p.subject_id}
-                className="glass rounded-xl p-4"
-              >
+              <div key={p.subject_id} className="glass rounded-xl p-4">
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-bold text-text-primary">
                     {p.subjects?.icon} {p.subjects?.name_ar}
@@ -147,8 +164,8 @@ export default function ProgressPage() {
                     a.activity_type === "chat"
                       ? "bg-primary-500/10 text-primary-400"
                       : a.activity_type === "quiz"
-                      ? "bg-accent-500/10 text-accent-400"
-                      : "bg-primary-300/10 text-primary-300"
+                        ? "bg-accent-500/10 text-accent-400"
+                        : "bg-primary-300/10 text-primary-300"
                   }`}
                 >
                   {a.activity_type === "chat" ? (
@@ -190,7 +207,9 @@ function StatCard({
   return (
     <div className="glass rounded-xl p-4 text-center">
       <div className={`inline-flex p-2 rounded-lg ${color} mb-2`}>{icon}</div>
-      <p className="text-2xl font-display font-bold text-text-primary">{value}</p>
+      <p className="text-2xl font-display font-bold text-text-primary">
+        {value}
+      </p>
       <p className="text-xs text-text-muted">{label}</p>
     </div>
   );
@@ -198,10 +217,14 @@ function StatCard({
 
 function activityLabel(type: string) {
   switch (type) {
-    case "chat": return "سؤال في المحادثة";
-    case "quiz": return "امتحان تجريبي";
-    case "guide": return "ملخص دراسي";
-    default: return "نشاط";
+    case "chat":
+      return "سؤال في المحادثة";
+    case "quiz":
+      return "امتحان تجريبي";
+    case "guide":
+      return "ملخص دراسي";
+    default:
+      return "نشاط";
   }
 }
 

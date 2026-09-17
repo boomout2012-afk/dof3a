@@ -2,14 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import {
-  MessageCircle,
-  Trash2,
-  Plus,
-  X,
-  Loader2,
-  Clock,
-} from "lucide-react";
+import { MessageCircle, Trash2, Plus, X, Loader2, Clock } from "lucide-react";
 
 interface Session {
   id: string;
@@ -36,17 +29,21 @@ export default function ChatSessions({
   const router = useRouter();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetch("/api/chat/sessions");
-      if (res.ok) {
+      if (!res.ok) throw new Error("Could not load conversations");
+      {
         const data = await res.json();
         setSessions(data.sessions ?? []);
       }
     } catch (err) {
+      setLoadError(true);
       console.error("[ChatSessions] Failed to fetch sessions:", err);
     } finally {
       setLoading(false);
@@ -103,9 +100,7 @@ export default function ChatSessions({
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <h2 className="font-display font-bold text-text-primary">
-          المحادثات
-        </h2>
+        <h2 className="font-display font-bold text-text-primary">المحادثات</h2>
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
@@ -132,12 +127,20 @@ export default function ChatSessions({
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-5 w-5 animate-spin text-text-muted" />
           </div>
+        ) : loadError ? (
+          <div role="alert" className="p-4 text-center text-sm">
+            <p>تعذّر تحميل المحادثات.</p>
+            <button
+              onClick={fetchSessions}
+              className="mt-3 text-primary-500 underline"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
         ) : sessions.length === 0 ? (
           <div className="text-center py-12 px-4">
             <MessageCircle className="h-8 w-8 text-text-muted mx-auto mb-3" />
-            <p className="text-sm text-text-muted">
-              لا توجد محادثات سابقة
-            </p>
+            <p className="text-sm text-text-muted">لا توجد محادثات سابقة</p>
           </div>
         ) : (
           <div className="py-2">

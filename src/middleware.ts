@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
+import { getAdminPaymentSection } from "@/lib/payments/admin-navigation";
 
 export async function middleware(request: NextRequest) {
   // --- IP Rate Limiting (API-04) ---
@@ -9,12 +10,14 @@ export async function middleware(request: NextRequest) {
     "/api/quiz",
     "/api/guide",
     "/api/usage",
+    "/api/payments",
+    "/api/admin/",
     "/auth/login",
     "/auth/signup",
     "/auth/callback",
   ];
   const isRateLimited = rateLimitedPrefixes.some((prefix) =>
-    request.nextUrl.pathname.startsWith(prefix)
+    request.nextUrl.pathname.startsWith(prefix),
   );
 
   if (isRateLimited) {
@@ -27,11 +30,15 @@ export async function middleware(request: NextRequest) {
 
     // Different limits for auth vs AI routes
     const isAuthRoute = request.nextUrl.pathname.startsWith("/auth/");
+    const isAdminRoute = request.nextUrl.pathname.startsWith("/api/admin/");
     const config = isAuthRoute
       ? { windowMs: 15 * 60 * 1000, maxRequests: 10 } // Auth: 10 requests per 15 min
-      : { windowMs: 60 * 1000, maxRequests: 20 }; // AI: 20 requests per minute
+      : { windowMs: 60 * 1000, maxRequests: isAdminRoute ? 120 : 20 };
 
-    const result = rateLimit(ip, config);
+    const result = rateLimit(
+      `${ip}:${isAuthRoute ? "auth" : isAdminRoute ? "admin" : "study"}`,
+      config,
+    );
     if (result.limited) {
       return NextResponse.json(
         {
@@ -41,9 +48,15 @@ export async function middleware(request: NextRequest) {
         {
           status: 429,
           headers: { "Retry-After": String(result.retryAfter) },
-        }
+        },
       );
     }
+  }
+
+  // API handlers validate the user and permissions themselves and can
+  // refresh cookies. Avoid a second network auth lookup before every API call.
+  if (request.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.next({ request });
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -56,17 +69,23 @@ export async function middleware(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
+        setAll(
+          cookiesToSet: {
+            name: string;
+            value: string;
+            options?: Record<string, unknown>;
+          }[],
+        ) {
           cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
+            request.cookies.set(name, value),
           );
           supabaseResponse = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
+            supabaseResponse.cookies.set(name, value, options),
           );
         },
       },
-    }
+    },
   );
 
   const {
@@ -74,27 +93,49 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // Protected routes
-  const protectedPaths = ["/dashboard", "/chat", "/quiz", "/guides", "/exams", "/progress"];
+  const protectedPaths = [
+    "/dashboard",
+    "/chat",
+    "/quiz",
+    "/guides",
+    "/exams",
+    "/progress",
+    "/billing",
+    "/admin",
+  ];
   const isProtected = protectedPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path)
+    request.nextUrl.pathname.startsWith(path),
   );
 
   if (isProtected && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
+    url.searchParams.delete("next");
+    url.searchParams.delete("section");
+    if (request.nextUrl.pathname.startsWith("/admin")) {
+      url.searchParams.set("next", request.nextUrl.pathname);
+      url.searchParams.set(
+        "section",
+        getAdminPaymentSection(request.nextUrl.searchParams.get("section")),
+      );
+    }
     return NextResponse.redirect(url);
   }
 
   // Redirect logged-in users away from auth pages
   const authPaths = ["/auth/login", "/auth/signup"];
   const isAuthPage = authPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path)
+    request.nextUrl.pathname.startsWith(path),
   );
 
   if (isAuthPage && user) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
+    const destination =
+      "/auth/resolve?" +
+      new URLSearchParams({
+        next: request.nextUrl.searchParams.get("next") || "",
+        section: request.nextUrl.searchParams.get("section") || "",
+      });
+    return NextResponse.redirect(new URL(destination, request.url));
   }
 
   return supabaseResponse;

@@ -1,9 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
+import { createImportClient } from "./supabase-import-client.mjs";
 
-const supabase = createClient(
-  "https://vofghmnqqqbxdeddzetx.supabase.co",
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvZmdobW5xcXFieGRlZGR6ZXR4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NDM4MTIwNSwiZXhwIjoyMDg5OTU3MjA1fQ.-bsPuxrYioy8CKQXRmBEh6IK7QmBZjS-91txLumtxcQ"
-);
+const supabase = createImportClient();
 
 const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434";
 const MODEL = process.env.OLLAMA_EMBED_MODEL || "nomic-embed-text";
