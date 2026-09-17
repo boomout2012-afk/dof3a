@@ -8,13 +8,14 @@
 | TypeScript | `npx tsc --noEmit` passed; production build typecheck passed |
 | Lint | Passed with one preexisting chat-page `subjects` hook dependency warning |
 | Production build | `npm run build` passed; 30 static pages generated and API routes compiled |
-| Browser smoke | 14 checks passed in real headless Chrome at 320px and 1280px; no browser errors, CSP reports or horizontal page overflow |
+| Browser smoke | 16 checks passed in real headless Chrome at 320px and 1280px; no browser errors, CSP reports or horizontal page overflow |
 | Patch whitespace | `git diff --check` passed |
 
 Browser smoke includes enabled/disabled billing, consent gating, private upload
 flow, receipt activation, admin reason/field validation, unknown-statement blocking,
 confirmation reset after edits, confirmed statements, order/statement/transaction/
-audit pagination, search/filter page reset, and responsive layouts. Screenshots
+audit pagination, search/filter page reset, fresh-administrator access before
+student onboarding, preserved onboarding on student routes, and responsive layouts. Screenshots
 were visually inspected. Browser fixtures are synthetic and payment/auth APIs are
 mocked; this is not a claim of live Supabase or bank-provider verification.
 

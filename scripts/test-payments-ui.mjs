@@ -45,6 +45,7 @@ const queries = [];
 const errors = [];
 const notices = [];
 let storageUploads = 0;
+let selectedSubjects = ['math'];
 let nextOutput = '';
 let nextProcess;
 let browser;
@@ -59,7 +60,7 @@ const stub = createServer(async (request, response) => {
   if (url.pathname === '/auth/v1/user') { response.end(JSON.stringify(user)); return; }
   if (url.pathname === '/auth/v1/token') { response.end(JSON.stringify(session)); return; }
   if (url.pathname === '/rest/v1/profiles') {
-    response.end(JSON.stringify({ id: ids.user, full_name: 'طالب تجريبي', academic_path: 'scientific_biology', selected_subjects: ['math'], language_preference: 'ar' })); return;
+    response.end(JSON.stringify({ id: ids.user, full_name: 'طالب تجريبي', academic_path: 'scientific_biology', selected_subjects: selectedSubjects, language_preference: 'ar' })); return;
   }
   if (url.pathname.startsWith('/storage/v1/object/upload/sign/')) {
     for await (const chunk of request) { void chunk; }
@@ -241,14 +242,23 @@ try {
   await confirmButton.click();
   await expect(page.getByRole('heading', { name: 'مراجعة كشف الحساب قبل اعتماده' })).toHaveCount(0);
   assert.equal(recorded.filter(item => item.action === 'confirm_statement').length, 1);
+  // A payment administrator can be new to the student onboarding flow.
+  selectedSubjects = [];
+  await page.goto(`${origin}/admin/payments`);
+  await expect(page.getByRole('heading', { name: 'إدارة المدفوعات', exact: true })).toBeVisible({ timeout: 60000 });
+  await expect(page).toHaveURL(`${origin}/admin/payments`);
+  await screenshot(page, 'admin-without-student-onboarding.png');
+  await page.getByRole('link', { name: 'الرئيسية', exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/onboarding`, { timeout: 30000 });
+  await screenshot(page, 'fresh-admin-student-onboarding.png');
   assert.deepEqual(errors, [], `Application/browser console errors: ${errors.join('\n')}`);
   assert(queries.some(query => query.orderPage === '2'), 'order pagination issues a server query');
   assert(queries.some(query => query.statementPage === '2'), 'statement pagination issues a server query');
   assert(queries.some(query => query.transactionPage === '2'), 'transaction pagination issues a server query');
   assert(queries.some(query => query.auditPage === '2'), 'audit pagination issues a server query');
   await writeFile(new URL('report.json', artifactDir), JSON.stringify({ passed: true, recordedActions: recorded.map(item => item.action), adminQueries: queries, storageUploads, errors, expectedLocalCspReports: notices.length,
-    checks: ['billing-enabled', 'billing-disabled', 'receipt-consent-required', 'receipt-upload-and-activation', 'admin-reason-required', 'admin-reviewed-fields', 'orders-server-pagination-search-filter', 'statement-server-pagination-filter', 'transactions-server-pagination-search-filter', 'audit-server-pagination', 'unknown-statement-blocked', 'row-edit-resets-confirmation', 'statement-confirmation', 'responsive-320-1280'] }, null, 2));
-  console.log('Payment UI smoke passed: checkout, receipt upload, admin review, pagination/search/filter, statement safeguards, 320/1280 layouts; no application console errors.');
+    checks: ['billing-enabled', 'billing-disabled', 'receipt-consent-required', 'receipt-upload-and-activation', 'admin-reason-required', 'admin-reviewed-fields', 'orders-server-pagination-search-filter', 'statement-server-pagination-filter', 'transactions-server-pagination-search-filter', 'audit-server-pagination', 'unknown-statement-blocked', 'row-edit-resets-confirmation', 'statement-confirmation', 'responsive-320-1280', 'fresh-admin-access-without-student-onboarding', 'fresh-admin-student-navigation-requires-onboarding'] }, null, 2));
+  console.log('Payment UI smoke passed: checkout, upload, admin review, pagination/search/filter, statement safeguards, responsive layouts, fresh-admin onboarding boundaries; no application console errors.');
 } finally {
   await writeFile(new URL('next.log', artifactDir), nextOutput);
   await browser?.close();
