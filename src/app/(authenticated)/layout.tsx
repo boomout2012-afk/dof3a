@@ -17,6 +17,7 @@ import {
   User,
   ChevronUp,
   X,
+  CreditCard,
 } from "lucide-react";
 import {
   UserProfileProvider,
@@ -34,6 +35,7 @@ const navItems = [
 ];
 
 const userItems = [
+  { href: "/billing", label: "الاشتراك والمدفوعات", icon: CreditCard },
   { href: "/progress", label: "تقدمي", icon: BarChart3 },
   { href: "/settings", label: "الإعدادات", icon: Settings },
 ];
@@ -97,7 +99,7 @@ function AuthenticatedLayoutInner({
     );
   }
 
-  const isUserPage = isActive("/progress") || isActive("/settings");
+  const isUserPage = isActive("/progress") || isActive("/settings") || isActive("/billing") || isActive("/admin/payments");
 
   return (
     <div className="h-dvh flex flex-col bg-bg overflow-hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>

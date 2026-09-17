@@ -104,6 +104,10 @@ export default function DashboardPage() {
 
       <div className="mb-6 sm:mb-8 opacity-0 animate-fade-up stagger-1">
         <UsageCredits />
+        <Link href="/billing" className="mt-3 inline-flex items-center gap-2 rounded-lg py-2 text-sm text-primary-400 hover:underline focus-visible:ring-2 focus-visible:ring-primary-500">
+          الاشتراك في دفعة مميز وإدارة المدفوعات
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-6 sm:mb-8">

@@ -9,6 +9,8 @@ export async function middleware(request: NextRequest) {
     "/api/quiz",
     "/api/guide",
     "/api/usage",
+    "/api/payments",
+    "/api/admin/payments",
     "/auth/login",
     "/auth/signup",
     "/auth/callback",
@@ -74,7 +76,7 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // Protected routes
-  const protectedPaths = ["/dashboard", "/chat", "/quiz", "/guides", "/exams", "/progress"];
+  const protectedPaths = ["/dashboard", "/chat", "/quiz", "/guides", "/exams", "/progress", "/billing", "/admin"];
   const isProtected = protectedPaths.some((path) =>
     request.nextUrl.pathname.startsWith(path)
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { MessageCircle, ClipboardList, BookOpen } from "lucide-react";
 import type { UsageFeature } from "@/lib/usage";
 
@@ -89,6 +90,7 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
             style={{ width: `${percent}%` }}
           />
         </div>
+        {isExhausted && <Link href="/billing" className="shrink-0 rounded-lg text-xs text-primary-400 underline focus-visible:ring-2 focus-visible:ring-primary-500">دفعة مميز</Link>}
       </div>
     );
   }

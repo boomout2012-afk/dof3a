@@ -57,6 +57,21 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
+              إيصالات الدفع والاشتراكات
+            </h2>
+            <p>
+              عند شراء اشتراك، نحفظ طلب الدفع وصورة الإيصال والبيانات المستخرجة منه،
+              مثل رقم العملية والمبلغ والحساب المستلم وتاريخ التحويل. تُحفظ الأدلة
+              في مساحة خاصة؛ يمكنك الاطلاع على إيصالاتك، ويستطيع مسؤولو المدفوعات
+              مراجعتها ومطابقتها مع كشوف البنك. تُرسل صورة الإيصال إلى خدمة Google
+              Gemini المدفوعة لاستخراج بيانات الدفع، بعد موافقتك في صفحة الرفع.
+              القبول المبدئي للإيصال يفعّل الاشتراك، ثم نتحقق من وصول التحويل
+              بمراجعة كشف الحساب. لا تُشارك هذه الأدلة لأغراض تسويقية.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
               حدود الاستخدام
             </h2>
             <p>
@@ -86,7 +101,7 @@ export default function PrivacyPage() {
           </section>
 
           <p className="text-sm text-text-secondary/60 pt-4 border-t border-border">
-            آخر تحديث: أبريل 2026
+            آخر تحديث: سبتمبر 2026
           </p>
         </div>
       </div>

@@ -4,8 +4,8 @@ milestone: v1.1
 milestone_name: Exam Alignment & Past Papers
 status: defining_requirements
 stopped_at: Milestone v1.1 started
-last_updated: "2026-04-12"
-last_activity: 2026-04-12 -- Milestone v1.1 started
+last_updated: "2026-09-17"
+last_activity: 2026-09-17 -- Receipt payment quick task implemented; release configuration pending
 progress:
   total_phases: 0
   completed_phases: 0
@@ -74,6 +74,13 @@ None yet.
 - CSP report-only needs a reporting endpoint or at minimum browser console monitoring strategy
 
 ## Session Continuity
+
+Quick task `260917-jlr`: receipt payments, statement reconciliation and paid usage
+implemented on `feature/receipt-payments`. See
+`quick/260917-jlr-implement-approved-receipt-payments-and-/` for implementation,
+database contracts, review and verification. Banks remain disabled pending real
+receiving-account configuration and paired statement validation. Existing v1.1
+milestone planning above is preserved.
 
 Last session: 2026-04-11
 Stopped at: Roadmap created, ready to plan Phase 1

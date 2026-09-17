@@ -1,0 +1,2 @@
+transaction_reference,amount,currency,date,time,destination_account,status
+0001234567890123456,1000.00,SDG,17/09/2026,14:00:00,0000000000000001,success

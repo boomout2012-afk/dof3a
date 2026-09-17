@@ -1,0 +1,43 @@
+# Verification — 2026-09-17
+
+| Check | Result |
+| --- | --- |
+| Full Vitest suite | 292 tests passed across 16 files |
+| Payment PostgreSQL tests | 99 assertions passed on disposable local PostgreSQL 15 |
+| Usage/grading SQL + concurrent connections | Passed; authenticated caller checks, quota boundaries, reservations, grading leases, idempotent completion and entitlement expiry |
+| TypeScript | `npx tsc --noEmit` passed; production build typecheck passed |
+| Lint | Passed with one preexisting chat-page `subjects` hook dependency warning |
+| Production build | `npm run build` passed; 30 static pages generated and API routes compiled |
+| Browser smoke | 14 checks passed in real headless Chrome at 320px and 1280px; no browser errors, CSP reports or horizontal page overflow |
+| Patch whitespace | `git diff --check` passed |
+
+Browser smoke includes enabled/disabled billing, consent gating, private upload
+flow, receipt activation, admin reason/field validation, unknown-statement blocking,
+confirmation reset after edits, confirmed statements, order/statement/transaction/
+audit pagination, search/filter page reset, and responsive layouts. Screenshots
+were visually inspected. Browser fixtures are synthetic and payment/auth APIs are
+mocked; this is not a claim of live Supabase or bank-provider verification.
+
+Database tests exercise real transactions, unique constraints and concurrent
+connections, with Supabase auth/storage role stubs. Cases include duplicate image
+hashes and references, parallel acceptance, owner/admin boundaries, immutable
+evidence, provider-outage manual approval, replacement upload deadlines retaining
+original transfer dates, exact settlement, wrong amounts/accounts/dates, reversed
+credits, repeated imports, complete/partial/gapped daily coverage, outgoing debits,
+manual matches, revocation/restoration and no automatic revocation on flags.
+
+API tests run the real handlers and validation with mocked DB/provider boundaries.
+They cover unauthorized/admin/origin failures, strict request shapes, owner-derived
+IDs, cross-user evidence access, claims/retries, untrusted extraction and provider
+failure without granting access. Parser tests use actual XLSX bytes and exercise
+identifier precision, leading zeros, invalid CSV, resumable imports and actual
+decompression limits.
+
+Artifacts are ignored under `.artifacts/payments-ui/`. Reproduce checks with the
+documented npm commands. Existing Browserslist data is outdated. Dependency audit
+has 21 preexisting entries (2 critical/13 high/4 moderate/2 low); no newly introduced
+dependency advisory remains after the scoped UUID override.
+
+Deployment and bank activation are separate gates: production Supabase mutations,
+actual signed Storage transfers, live paid Gemini extraction and paired bank
+statement validation have not been performed. All bank adapters default disabled.
