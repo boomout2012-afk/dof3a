@@ -4,7 +4,7 @@ import type { User } from "@supabase/supabase-js";
 
 type AuthSuccess = {
   user: User;
-  supabase: ReturnType<typeof createServerSupabaseClient>;
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
   error: null;
 };
 
@@ -17,7 +17,7 @@ type AuthFailure = {
 type AuthResult = AuthSuccess | AuthFailure;
 
 export async function requireAuth(): Promise<AuthResult> {
-  const supabase = createServerSupabaseClient();
+  const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();

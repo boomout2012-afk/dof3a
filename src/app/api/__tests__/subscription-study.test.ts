@@ -97,6 +97,37 @@ beforeEach(() => {
   );
 });
 
+describe("chat ownership and streaming failures", () => {
+  it("rejects another user's session before consuming allowance", async () => {
+    const eq = vi.fn().mockReturnThis();
+    mocks.from.mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq,
+      single: vi.fn().mockResolvedValue({ data: null, error: null }),
+    });
+    expect(
+      (await chat(request({ message: "Hello", sessionId: id }))).status,
+    ).toBe(404);
+    expect(eq).toHaveBeenCalledWith("user_id", id);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.chat).not.toHaveBeenCalled();
+  });
+  it("reports a failed stream without marking it complete or saving a partial reply", async () => {
+    mocks.chat.mockResolvedValue({
+      sources: [],
+      stream: (async function* () {
+        yield { text: () => "Partial" };
+        throw new Error("Provider disconnected");
+      })(),
+    });
+    const response = await chat(request({ message: "Hello", sessionId: id }));
+    const body = await response.text();
+    expect(body).toContain('"type":"error"');
+    expect(body).not.toContain('"type":"done"');
+    expect(mocks.from).not.toHaveBeenCalledWith("chat_messages");
+  });
+});
+
 describe.each(handlers)(
   "$feature subscription allowance",
   ({ feature, handler, body }) => {
@@ -147,7 +178,9 @@ describe.each(handlers)(
       expect(await response.json()).toMatchObject({
         error: "daily_limit_reached",
       });
-      expect(mocks.from).not.toHaveBeenCalled();
+      if (feature === "chat")
+        expect(mocks.from).toHaveBeenCalledWith("chat_sessions");
+      else expect(mocks.from).not.toHaveBeenCalled();
       expect(mocks.generateText).not.toHaveBeenCalled();
       expect(mocks.chat).not.toHaveBeenCalled();
     });

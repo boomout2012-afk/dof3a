@@ -5,11 +5,10 @@ import { Students } from "@/components/admin/Students";
 import { AdminAccount } from "@/components/admin/Account";
 import { AdminAudit } from "@/components/admin/Audit";
 import { AdminPaymentsWorkspace } from "@/components/payments/AdminPaymentsWorkspace";
-export default async function Page({
-  params,
-}: {
-  params: { section: string };
+export default async function Page(props: {
+  params: Promise<{ section: string }>;
 }) {
+  const params = await props.params;
   const session = await adminSession();
   if (!canAccess(session?.role || null, adminArea("/admin/" + params.section)))
     return (

@@ -9,9 +9,10 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
  */
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> },
 ) {
-  const supabase = createServerSupabaseClient();
+  const params = await props.params;
+  const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -25,15 +26,13 @@ export async function GET(
   // Verify session exists and belongs to user (RLS also enforces this)
   const { data: session, error: sessionError } = await supabase
     .from("chat_sessions")
-    .select("id, title, subject_id, created_at, updated_at")
+    .select("id, title, subject_id, created_at, updated_at, subjects(name_en)")
     .eq("id", sessionId)
+    .eq("user_id", user.id)
     .single();
 
   if (sessionError || !session) {
-    return NextResponse.json(
-      { error: "Session not found" },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
 
   // Fetch messages ordered by creation time
@@ -46,11 +45,11 @@ export async function GET(
   if (messagesError) {
     console.error(
       "[chat/sessions/[id]] Failed to load messages:",
-      messagesError.message
+      messagesError.message,
     );
     return NextResponse.json(
       { error: "Failed to load messages" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -67,9 +66,10 @@ export async function GET(
  */
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  props: { params: Promise<{ id: string }> },
 ) {
-  const supabase = createServerSupabaseClient();
+  const params = await props.params;
+  const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -83,16 +83,17 @@ export async function DELETE(
   const { error } = await supabase
     .from("chat_sessions")
     .delete()
-    .eq("id", sessionId);
+    .eq("id", sessionId)
+    .eq("user_id", user.id);
 
   if (error) {
     console.error(
       "[chat/sessions/[id]] Failed to delete session:",
-      error.message
+      error.message,
     );
     return NextResponse.json(
       { error: "Failed to delete session" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 

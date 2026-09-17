@@ -38,12 +38,16 @@ interface ProgressData {
 export default function ProgressPage() {
   const [data, setData] = useState<ProgressData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     fetch("/api/progress")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Progress unavailable");
+        return r.json();
+      })
       .then(setData)
-      .catch(console.error)
+      .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, []);
 
@@ -54,6 +58,13 @@ export default function ProgressPage() {
       </div>
     );
   }
+
+  if (error)
+    return (
+      <div role="alert" className="p-8 text-center">
+        تعذّر تحميل تقدمك. حاول تحديث الصفحة.
+      </div>
+    );
 
   const stats = data?.stats || {
     totalChats: 0,

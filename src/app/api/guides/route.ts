@@ -7,7 +7,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
  * Optional query param: ?subjectId=<uuid> to filter by subject.
  */
 export async function GET(req: NextRequest) {
-  const supabase = createServerSupabaseClient();
+  const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -21,7 +21,9 @@ export async function GET(req: NextRequest) {
 
   let query = supabase
     .from("study_guides")
-    .select("id, subject_id, chapter, title, content, created_at, subjects(name_ar, name_en, icon)")
+    .select(
+      "id, subject_id, chapter, title, created_at, subjects(name_ar, name_en, icon)",
+    )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
     console.error("[guides] Failed to list guides:", error.message);
     return NextResponse.json(
       { error: "Failed to load study guides" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 

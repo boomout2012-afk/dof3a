@@ -100,6 +100,7 @@ export default function QuizPage() {
   const [tab, setTab] = useState<Tab>("quiz");
   const [history, setHistory] = useState<QuizHistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
 
   /* ---------- derived ---------- */
 
@@ -157,6 +158,7 @@ export default function QuizPage() {
       );
     } finally {
       setLoading(false);
+      window.dispatchEvent(new Event("usage-updated"));
     }
   }
 
@@ -240,13 +242,14 @@ export default function QuizPage() {
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
+    setHistoryError(false);
     try {
       const res = await fetch("/api/quiz/history");
       if (!res.ok) throw new Error("history fetch failed");
       const data = await res.json();
       setHistory(data.quizzes || []);
     } catch {
-      setHistory([]);
+      setHistoryError(true);
     } finally {
       setHistoryLoading(false);
     }
@@ -630,6 +633,16 @@ export default function QuizPage() {
             <div className="text-center py-16">
               <Loader2 className="h-10 w-10 animate-spin text-primary-400 mx-auto mb-3" />
               <p className="text-text-secondary">جاري التحميل...</p>
+            </div>
+          ) : historyError ? (
+            <div role="alert" className="p-6 text-center">
+              <p>تعذّر تحميل سجل الامتحانات.</p>
+              <button
+                className="btn-gradient mt-3 px-4 py-2 rounded-xl"
+                onClick={() => loadHistory()}
+              >
+                إعادة المحاولة
+              </button>
             </div>
           ) : history.length === 0 ? (
             <div className="glass rounded-2xl p-8 text-center">

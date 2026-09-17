@@ -1,4 +1,5 @@
 import type { AIProvider } from "./types";
+import { readStreamEvents } from "../stream-events";
 
 const OLLAMA_BASE = process.env.OLLAMA_URL || "http://localhost:11434";
 const MODEL = process.env.OLLAMA_MODEL || "gpt-oss:20b";
@@ -9,21 +10,22 @@ const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || "nomic-embed-text";
  * Converts opaque "fetch failed" / ECONNREFUSED errors into
  * actionable messages that tell the operator what to do.
  */
-async function ollamaFetch(
-  url: string,
-  init: RequestInit
-): Promise<Response> {
+async function ollamaFetch(url: string, init: RequestInit): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(url, init);
+    res = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(
+        url.endsWith("/api/embeddings") ? 10_000 : 45_000,
+      ),
+    });
   } catch (err: unknown) {
     // TypeError: fetch failed — connection refused, DNS failure, etc.
-    const message =
-      err instanceof Error ? err.message : String(err);
+    const message = err instanceof Error ? err.message : String(err);
     throw new Error(
       `OllamaProvider: Cannot connect to Ollama at ${OLLAMA_BASE}. ` +
         `Ensure Ollama is running or configure a different AI_PROVIDER. ` +
-        `(${message})`
+        `(${message})`,
     );
   }
 
@@ -36,7 +38,7 @@ async function ollamaFetch(
     }
     throw new Error(
       `OllamaProvider request failed: ${res.status} ${res.statusText}` +
-        (body ? ` — ${body}` : "")
+        (body ? ` — ${body}` : ""),
     );
   }
 
@@ -62,10 +64,7 @@ export class OllamaProvider implements AIProvider {
     this.embedModel = EMBED_MODEL;
   }
 
-  async generateText(
-    prompt: string,
-    systemPrompt?: string
-  ): Promise<string> {
+  async generateText(prompt: string, systemPrompt?: string): Promise<string> {
     const messages: { role: string; content: string }[] = [];
     if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
     messages.push({ role: "user", content: prompt });
@@ -82,7 +81,7 @@ export class OllamaProvider implements AIProvider {
 
   async generateTextStream(
     prompt: string,
-    systemPrompt?: string
+    systemPrompt?: string,
   ): Promise<AsyncIterable<{ text: () => string }>> {
     const messages: { role: string; content: string }[] = [];
     if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
@@ -94,26 +93,23 @@ export class OllamaProvider implements AIProvider {
       body: JSON.stringify({ model: this.model, messages, stream: true }),
     });
 
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-
+    if (!res.body) throw new Error("OllamaProvider: Missing response stream.");
+    const responseBody = res.body;
     const adaptedStream = (async function* () {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const text = decoder.decode(value, { stream: true });
-        for (const line of text.split("\n")) {
-          if (!line.trim()) continue;
-          try {
-            const json = JSON.parse(line);
-            const content = json.message?.content || "";
-            if (content) yield { text: () => content };
-          } catch {
-            // Skip malformed NDJSON lines
-          }
+      let receivedText = false;
+      for await (const event of readStreamEvents<{
+        message?: { content?: string };
+        error?: string;
+      }>(responseBody, "ndjson")) {
+        if (event.error) throw new Error("OllamaProvider: Generation failed.");
+        const content = event.message?.content;
+        if (content) {
+          receivedText = true;
+          yield { text: () => content };
         }
       }
+      if (!receivedText)
+        throw new Error("OllamaProvider: No text returned by the model.");
     })();
 
     return adaptedStream;
@@ -127,7 +123,7 @@ export class OllamaProvider implements AIProvider {
   async generateJSON<T>(
     prompt: string,
     schema: Record<string, unknown>,
-    systemPrompt?: string
+    systemPrompt?: string,
   ): Promise<T> {
     void schema;
 
@@ -136,7 +132,7 @@ export class OllamaProvider implements AIProvider {
     if (!jsonMatch) {
       throw new Error(
         "OllamaProvider: Failed to extract JSON from model response. " +
-          "The model returned text that does not contain a valid JSON structure."
+          "The model returned text that does not contain a valid JSON structure.",
       );
     }
     try {
@@ -144,7 +140,7 @@ export class OllamaProvider implements AIProvider {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       throw new Error(
-        `OllamaProvider: Malformed JSON in model response — ${message}`
+        `OllamaProvider: Malformed JSON in model response — ${message}`,
       );
     }
   }
@@ -165,7 +161,7 @@ export class OllamaProvider implements AIProvider {
     if (!data.embedding) {
       throw new Error(
         "OllamaProvider: Embedding response missing 'embedding' field. " +
-          "The model may not support embeddings or returned an unexpected format."
+          "The model may not support embeddings or returned an unexpected format.",
       );
     }
 

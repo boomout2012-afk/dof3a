@@ -3,7 +3,7 @@ import path from "path";
 import dotenv from "dotenv";
 
 // Load .env.local for integration tests (Supabase + Gemini keys)
-dotenv.config({ path: path.resolve(__dirname, ".env.local") });
+dotenv.config({ quiet: true, path: path.resolve(__dirname, ".env.local") });
 
 export default defineConfig({
   resolve: {
@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     globals: false,
+    bail: 1,
+    reporters: ["verbose"],
     environment: "node",
     include: ["src/__tests__/integration/**/*.test.ts"],
     testTimeout: 180_000,

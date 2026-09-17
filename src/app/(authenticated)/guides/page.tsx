@@ -24,7 +24,6 @@ interface SavedGuide {
   subject_id: string;
   chapter: string | null;
   title: string;
-  content: string;
   created_at: string;
   subjects: { name_ar: string; name_en: string; icon: string } | null;
 }
@@ -49,6 +48,7 @@ export default function GuidesPage() {
   const [tab, setTab] = useState<Tab>("generate");
   const [savedGuides, setSavedGuides] = useState<SavedGuide[]>([]);
   const [savedLoading, setSavedLoading] = useState(false);
+  const [savedError, setSavedError] = useState(false);
 
   /* ---------- generate guide ---------- */
 
@@ -76,18 +76,13 @@ export default function GuidesPage() {
       if (!res.ok) throw new Error("حدث خطأ في إنشاء الملخص. حاول مرة تانية.");
       const data = await res.json();
       setGuide(data.content || "");
+      if (data.persistenceStatus === "failed")
+        setError(
+          "الملخص جاهز، لكن تعذّر حفظه. انسخ المحتوى قبل مغادرة الصفحة.",
+        );
       setGuideId(data.guideId ?? null);
 
-      // Track progress
-      fetch("/api/progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          activityType: "guide",
-          subjectId: selectedSubject || null,
-          title: `ملخص: ${topic}`,
-        }),
-      }).catch(() => {});
+      // The generation endpoint records progress exactly once.
     } catch (error) {
       setError(
         error instanceof Error
@@ -96,6 +91,7 @@ export default function GuidesPage() {
       );
     } finally {
       setLoading(false);
+      window.dispatchEvent(new Event("usage-updated"));
     }
   }
 
@@ -103,13 +99,14 @@ export default function GuidesPage() {
 
   const loadSavedGuides = useCallback(async () => {
     setSavedLoading(true);
+    setSavedError(false);
     try {
       const res = await fetch("/api/guides");
       if (!res.ok) throw new Error("fetch failed");
       const data = await res.json();
       setSavedGuides(data.guides || []);
     } catch {
-      setSavedGuides([]);
+      setSavedError(true);
     } finally {
       setSavedLoading(false);
     }
@@ -296,6 +293,16 @@ export default function GuidesPage() {
             <div className="text-center py-16">
               <Loader2 className="h-10 w-10 animate-spin text-primary-400 mx-auto mb-3" />
               <p className="text-text-secondary">جاري التحميل...</p>
+            </div>
+          ) : savedError ? (
+            <div role="alert" className="p-6 text-center">
+              <p>تعذّر تحميل الملخصات المحفوظة.</p>
+              <button
+                onClick={() => loadSavedGuides()}
+                className="btn-gradient mt-3 px-4 py-2 rounded-xl"
+              >
+                إعادة المحاولة
+              </button>
             </div>
           ) : savedGuides.length === 0 ? (
             <div className="glass rounded-2xl p-8 text-center">

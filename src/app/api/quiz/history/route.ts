@@ -7,7 +7,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
  * Optional query param: ?subjectId=<uuid> to filter by subject.
  */
 export async function GET(req: NextRequest) {
-  const supabase = createServerSupabaseClient();
+  const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -21,7 +21,9 @@ export async function GET(req: NextRequest) {
 
   let query = supabase
     .from("quizzes")
-    .select("id, subject_id, chapter, question_count, score, status, created_at, subjects(name_ar, name_en, icon)")
+    .select(
+      "id, subject_id, chapter, question_count, score, status, created_at, subjects(name_ar, name_en, icon)",
+    )
     .eq("user_id", user.id)
     .eq("status", "completed")
     .order("created_at", { ascending: false });
@@ -36,7 +38,7 @@ export async function GET(req: NextRequest) {
     console.error("[quiz/history] Failed to list quizzes:", error.message);
     return NextResponse.json(
       { error: "Failed to load quiz history" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 

@@ -30,12 +30,15 @@ export async function middleware(request: NextRequest) {
 
     // Different limits for auth vs AI routes
     const isAuthRoute = request.nextUrl.pathname.startsWith("/auth/");
-    const isAdminRoute=request.nextUrl.pathname.startsWith("/api/admin/");
+    const isAdminRoute = request.nextUrl.pathname.startsWith("/api/admin/");
     const config = isAuthRoute
       ? { windowMs: 15 * 60 * 1000, maxRequests: 10 } // Auth: 10 requests per 15 min
       : { windowMs: 60 * 1000, maxRequests: isAdminRoute ? 120 : 20 };
 
-    const result = rateLimit(`${ip}:${isAuthRoute ? "auth" : isAdminRoute ? "admin" : "study"}`, config);
+    const result = rateLimit(
+      `${ip}:${isAuthRoute ? "auth" : isAdminRoute ? "admin" : "study"}`,
+      config,
+    );
     if (result.limited) {
       return NextResponse.json(
         {
@@ -50,9 +53,9 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Admin API handlers validate the user and permissions themselves and can
+  // API handlers validate the user and permissions themselves and can
   // refresh cookies. Avoid a second network auth lookup before every API call.
-  if (request.nextUrl.pathname.startsWith("/api/admin/")) {
+  if (request.nextUrl.pathname.startsWith("/api/")) {
     return NextResponse.next({ request });
   }
 

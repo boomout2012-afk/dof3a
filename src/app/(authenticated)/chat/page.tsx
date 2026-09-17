@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type Subject } from "@/lib/constants";
 import { useProfile } from "@/contexts/UserProfileContext";
 import { Send, Loader2, ChevronDown, History } from "lucide-react";
+import { readStreamEvents } from "@/lib/stream-events";
 import MathMarkdown from "@/components/MathMarkdown";
 import LogoMark from "@/components/LogoMark";
 import UsageCredits from "@/components/dashboard/UsageCredits";
@@ -84,59 +85,58 @@ export default function ChatPage() {
       }
       if (!response.ok) throw new Error("Failed to get response");
 
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
+      if (!response.body) throw new Error("تعذّر تحميل الرد. حاول مرة تانية.");
+      let completed = false;
       let assistantMessage = "";
       let currentSources: Citation[] = [];
 
       setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
       setStreaming(true);
 
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split("\n");
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-
-              if (data.type === "session" && data.sessionId) {
-                setSessionId(data.sessionId);
-              } else if (data.type === "sources" && data.sources) {
-                currentSources = data.sources;
-                setPendingSources(data.sources);
-              } else if (data.type === "text") {
-                assistantMessage += data.text;
-                setMessages((prev) => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = {
-                    role: "assistant",
-                    content: assistantMessage,
-                  };
-                  return updated;
-                });
-              } else if (data.type === "done") {
-                setMessages((prev) => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = {
-                    role: "assistant",
-                    content: assistantMessage,
-                    sources: currentSources,
-                  };
-                  return updated;
-                });
-                setPendingSources([]);
-              }
-            } catch {
-              // Skip malformed JSON
-            }
-          }
+      for await (const data of readStreamEvents<{
+        type: string;
+        text: string;
+        sessionId: string;
+        sources: Citation[];
+        success: boolean;
+      }>(response.body)) {
+        if (data.type === "error")
+          throw new Error("انقطع الرد. حاول مرة تانية.");
+        if (data.type === "done") completed = true;
+        if (data.type === "persist" && !data.success)
+          throw new Error(
+            "الرد ظاهر هنا، لكن تعذّر حفظ المحادثة. حاول لاحقاً.",
+          );
+        if (data.type === "session" && data.sessionId) {
+          setSessionId(data.sessionId);
+        } else if (data.type === "sources" && data.sources) {
+          currentSources = data.sources;
+          setPendingSources(data.sources);
+        } else if (data.type === "text") {
+          assistantMessage += data.text;
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              role: "assistant",
+              content: assistantMessage,
+            };
+            return updated;
+          });
+        } else if (data.type === "done") {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              role: "assistant",
+              content: assistantMessage,
+              sources: currentSources,
+            };
+            return updated;
+          });
+          setPendingSources([]);
         }
       }
+      if (!completed)
+        throw new Error("انقطع الرد قبل اكتماله. حاول مرة تانية.");
       setStreaming(false);
 
       // Track progress
@@ -163,6 +163,7 @@ export default function ChatPage() {
       ]);
     } finally {
       setLoading(false);
+      window.dispatchEvent(new Event("usage-updated"));
     }
   }
 

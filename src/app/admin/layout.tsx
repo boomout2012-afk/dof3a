@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 export const metadata: Metadata = {
-  title: "إدارة المدفوعات | دفعة",
+  title: "إدارة دفعة",
   robots: { index: false, follow: false },
 };
 

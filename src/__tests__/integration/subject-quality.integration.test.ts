@@ -20,7 +20,11 @@ import {
 } from "./helpers";
 import { retrieveRelevantChunks } from "@/lib/rag/retriever";
 import { ragChat } from "@/lib/rag/chain";
-import { buildQuizPrompt, buildStudyGuidePrompt } from "@/lib/rag/prompts";
+import {
+  buildQuizPrompt,
+  buildStudyGuidePrompt,
+  getPromptLanguage,
+} from "@/lib/rag/prompts";
 import { calculateFormatCounts } from "@/lib/quiz-types";
 import type { QuestionType, GeneratedMCQ } from "@/lib/quiz-types";
 import { validateQuestions } from "@/lib/quiz-validator";
@@ -39,7 +43,7 @@ beforeEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe.each(
-  SUBJECT_SLUGS.map((slug) => ({ slug, query: CURRICULUM_QUERIES[slug] }))
+  SUBJECT_SLUGS.map((slug) => ({ slug, query: CURRICULUM_QUERIES[slug] })),
 )("Subject: $slug", ({ slug, query }) => {
   // -------------------------------------------------------------------------
   // Quiz Generation Quality
@@ -59,7 +63,7 @@ describe.each(
         chunks.map((c) => c.content),
         COUNT,
         slug,
-        formatCounts
+        formatCounts,
       );
 
       // 4. Generate
@@ -99,9 +103,7 @@ describe.each(
         }
       } else {
         // Non-MCQ types use modelAnswer as their correct answer
-        expect(
-          (q as { modelAnswer?: string }).modelAnswer
-        ).toBeTruthy();
+        expect((q as { modelAnswer?: string }).modelAnswer).toBeTruthy();
       }
     }
   });
@@ -118,8 +120,12 @@ describe.each(
     expect(result.answer).toBeTruthy();
     expect(result.answer.length).toBeGreaterThan(0);
 
-    // Answer contains Arabic characters (the app speaks Arabic)
-    expect(ARABIC_REGEX.test(result.answer)).toBe(true);
+    // English subjects intentionally use English prompts.
+    expect(
+      (getPromptLanguage(slug) === "en" ? /[A-Za-z]/ : ARABIC_REGEX).test(
+        result.answer,
+      ),
+    ).toBe(true);
 
     // Sources array exists (may be empty if no matching content for a subject)
     expect(Array.isArray(result.sources)).toBe(true);
@@ -139,7 +145,7 @@ describe.each(
       const prompt = buildStudyGuidePrompt(
         chunks.map((c) => c.content),
         topic,
-        slug
+        slug,
       );
 
       // 3. Generate
@@ -149,8 +155,12 @@ describe.each(
     // Response is substantial (>200 chars for a study guide)
     expect(guide.length).toBeGreaterThan(200);
 
-    // Contains Arabic content
-    expect(ARABIC_REGEX.test(guide)).toBe(true);
+    // Match the subject language rather than requiring Arabic for English guides.
+    expect(
+      (getPromptLanguage(slug) === "en" ? /[A-Za-z]/ : ARABIC_REGEX).test(
+        guide,
+      ),
+    ).toBe(true);
 
     // Does NOT contain gendered patterns
     for (const pattern of GENDERED_PATTERNS) {

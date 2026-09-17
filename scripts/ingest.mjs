@@ -1,17 +1,14 @@
 import { readFileSync, readdirSync } from "fs";
 import { join, dirname, basename } from "path";
 import { fileURLToPath } from "url";
-import { createClient } from "@supabase/supabase-js";
+import { createImportClient } from "./supabase-import-client.mjs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(__dirname, "..", "data", "textbooks");
 
 // Supabase client with service_role key (bypasses RLS)
-const supabase = createClient(
-  "https://vofghmnqqqbxdeddzetx.supabase.co",
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvZmdobW5xcXFieGRlZGR6ZXR4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NDM4MTIwNSwiZXhwIjoyMDg5OTU3MjA1fQ.-bsPuxrYioy8CKQXRmBEh6IK7QmBZjS-91txLumtxcQ"
-);
+const supabase = createImportClient();
 
 const OLLAMA_URL = "http://localhost:11434";
 const OLLAMA_MODEL = "gpt-oss:20b";

@@ -25,7 +25,8 @@ export const SUBJECT_SLUGS = SUBJECTS.map((s) => s.id);
 export const CURRICULUM_QUERIES: Record<string, string> = {
   // Common
   arabic: "ما هي أنواع اسم الفاعل وكيف يُصاغ من الثلاثي وغير الثلاثي؟",
-  english: "Explain the difference between the present perfect and past simple tenses with examples.",
+  english:
+    "Explain the difference between the present perfect and past simple tenses with examples.",
   islamic: "ما هي أركان الصلاة وما الفرق بين الركن والواجب والسنة؟",
 
   // Sciences — mandatory
@@ -34,18 +35,21 @@ export const CURRICULUM_QUERIES: Record<string, string> = {
   chemistry: "وضح آلية تفاعل الاستبدال النيوكليوفيلي في الهاليدات العضوية.",
 
   // Sciences — electives
-  biology: "قارن بين الانقسام المتساوي والانقسام الاختزالي من حيث المراحل والنتائج.",
+  biology:
+    "قارن بين الانقسام المتساوي والانقسام الاختزالي من حيث المراحل والنتائج.",
   computer_science: "اشرح خوارزمية البحث الثنائي وحلل تعقيدها الزمني.",
   engineering: "احسب القوة المحصلة لمجموعة قوى متلاقية في نقطة واحدة.",
 
   // Arts — mandatory
-  math_basic: "أوجد مشتقة الدالة $f(x) = x^3 - 4x + 7$ واحسب قيمتها عند $x = 2$.",
+  math_basic:
+    "أوجد مشتقة الدالة $f(x) = x^3 - 4x + 7$ واحسب قيمتها عند $x = 2$.",
   geography: "ما هي العوامل المؤثرة في توزيع السكان في السودان؟",
   history: "تحدث عن أسباب ونتائج ثورة 1924 في السودان.",
 
   // Arts — electives
   islamic_studies: "ما هي مقاصد الشريعة الإسلامية الخمسة وكيف تُرتَّب؟",
-  english_literature: "Discuss the theme of cultural conflict in Things Fall Apart by Chinua Achebe.",
+  english_literature:
+    "Discuss the theme of cultural conflict in Things Fall Apart by Chinua Achebe.",
   french: "Conjuguez le verbe 'être' au présent et au passé composé.",
   family_science: "ما هي العناصر الغذائية الأساسية وما وظيفة كل منها في الجسم؟",
   arts_design: "ما هي عناصر التصميم الأساسية وكيف تُستخدم في التكوين الفني؟",
@@ -89,7 +93,7 @@ export function delay(ms: number): Promise<void> {
 export async function retryWithBackoff<T>(
   fn: () => Promise<T>,
   maxRetries: number = 3,
-  baseDelay: number = 2000
+  baseDelay: number = 2000,
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -97,6 +101,9 @@ export async function retryWithBackoff<T>(
       return await fn();
     } catch (err) {
       lastError = err;
+      // Provider quotas need operator action or a later run, not repeated billable calls.
+      if (err instanceof Error && /\b429\b|quota exceeded/i.test(err.message))
+        throw err;
       if (attempt < maxRetries) {
         const backoff = baseDelay * Math.pow(2, attempt);
         const jitter = Math.random() * 1000;
@@ -153,7 +160,9 @@ export function parseQuizJSON(text: string): GeneratedQuestion[] {
     if (arrayKey) {
       return parsed[arrayKey] as GeneratedQuestion[];
     }
-    throw new Error("Expected JSON array of questions, got object without array field");
+    throw new Error(
+      "Expected JSON array of questions, got object without array field",
+    );
   }
 
   if (!Array.isArray(parsed)) {

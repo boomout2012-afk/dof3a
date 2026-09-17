@@ -11,7 +11,7 @@ import { execSync } from "child_process";
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync } from "fs";
 import { join, dirname, basename } from "path";
 import { fileURLToPath } from "url";
-import { createClient } from "@supabase/supabase-js";
+import { createImportClient } from "./supabase-import-client.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(__dirname, "..", "data", "textbooks");
@@ -22,10 +22,7 @@ const TESSERACT = "C:\\Program Files\\Tesseract-OCR\\tesseract.exe";
 const OLLAMA_URL = "http://localhost:11434";
 const EMBED_MODEL = "nomic-embed-text";
 
-const supabase = createClient(
-  "https://vofghmnqqqbxdeddzetx.supabase.co",
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvZmdobW5xcXFieGRlZGR6ZXR4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NDM4MTIwNSwiZXhwIjoyMDg5OTU3MjA1fQ.-bsPuxrYioy8CKQXRmBEh6IK7QmBZjS-91txLumtxcQ"
-);
+const supabase = createImportClient();
 
 const FILE_TO_SUBJECT = {
   "islamic_studies.pdf": "islamic",

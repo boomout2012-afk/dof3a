@@ -40,20 +40,30 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
         const res = await fetch("/api/usage");
         if (!res.ok) throw new Error("fetch failed");
         const data: { usage: UsageSummaryItem[] } = await res.json();
-        if (!cancelled) setUsage(data.usage);
+        if (!cancelled) {
+          setUsage(data.usage);
+          setError(false);
+        }
       } catch {
         if (!cancelled) setError(true);
       }
     }
 
     fetchUsage();
+    window.addEventListener("usage-updated", fetchUsage);
     return () => {
       cancelled = true;
+      window.removeEventListener("usage-updated", fetchUsage);
     };
   }, [isAdminPreview]);
 
-  // Error state: silently hide
-  if (error || isAdminPreview) return null;
+  if (isAdminPreview) return null;
+  if (error)
+    return (
+      <p role="status" className="text-xs text-text-muted">
+        تعذّر تحميل الرصيد المتبقي حالياً.
+      </p>
+    );
 
   // Loading state
   if (!usage) {

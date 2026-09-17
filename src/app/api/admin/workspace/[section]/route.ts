@@ -11,8 +11,9 @@ const areas: Record<string, AdminArea> = {
 };
 export async function GET(
   req: NextRequest,
-  { params }: { params: { section: string } },
+  props: { params: Promise<{ section: string }> },
 ) {
+  const params = await props.params;
   const section = params.section;
   if (!Object.hasOwn(areas, section))
     return NextResponse.json({ message: "غير موجود" }, { status: 404 });
