@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const auth = vi.hoisted(() => ({ getUser: vi.fn(), session: vi.fn() }));
+const auth = vi.hoisted(() => ({ getUser: vi.fn(), getClaims: vi.fn(), session: vi.fn() }));
 vi.mock("@/lib/admin/server", () => ({ adminSession: auth.session }));
 vi.mock("@supabase/ssr", () => ({ createServerClient: () => ({ auth }) }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: () => ({ limited: false }) }));
@@ -19,6 +19,10 @@ const sections = ["orders", "statements", "settings", "audit"] as const;
 
 beforeEach(() => {
   auth.getUser.mockResolvedValue({ data: { user: null } });
+  auth.getClaims.mockImplementation(async () => {
+    const { data } = await auth.getUser();
+    return { data: { claims: data.user ? { sub: data.user.id } : null }, error: null };
+  });
   auth.session.mockResolvedValue({ role: null });
 });
 

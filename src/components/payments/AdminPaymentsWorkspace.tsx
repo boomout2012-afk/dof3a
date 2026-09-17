@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useAdminInitialData } from "@/components/admin/InitialData";
 import {
   getAdminPaymentSection,
   type AdminPaymentSection,
@@ -59,7 +60,8 @@ function AdminPaymentSectionWorkspace({
       .map(([key, value]) => [key, String(value)]),
   ).toString();
   const { data, error, loading, refreshing, refresh } =
-    usePaymentData<AdminPaymentSummary>(true, queryString);
+    usePaymentData<AdminPaymentSummary>(true, queryString,
+      useAdminInitialData<AdminPaymentSummary>(`payments:${section}`));
   const changeQuery = (change: Partial<AdminPaymentQuery>) =>
     setQuery((previous) => ({ ...previous, ...change }));
   if (loading) return <PaymentLoading />;

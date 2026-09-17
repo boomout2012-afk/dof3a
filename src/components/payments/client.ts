@@ -16,20 +16,28 @@ export async function paymentRequest<T>(admin: boolean, body?: Record<string, un
   return data as T;
 }
 
-export function usePaymentData<T>(admin = false, query = "") {
-  const [data, setData] = useState<T | null>(null);
+export function usePaymentData<T>(admin = false, query = "", initialData?: T) {
+  const initialQuery = useRef(initialData === undefined ? null : query);
+  const [data, setData] = useState<T | null>(initialData ?? null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialData === undefined);
   const [refreshing, setRefreshing] = useState(false);
   const latestRequest = useRef(0);
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    initialQuery.current = null;
     const request = ++latestRequest.current;
     setRefreshing(true);
     try { const result = await paymentRequest<T>(admin, undefined, query, signal); if (!signal?.aborted && request === latestRequest.current) { setData(result); setError(""); } }
     catch (cause) { if (!signal?.aborted && request === latestRequest.current) setError(cause instanceof Error ? cause.message : "تعذّر تحميل المدفوعات."); }
     finally { if (!signal?.aborted && request === latestRequest.current) { setLoading(false); setRefreshing(false); } }
   }, [admin, query]);
-  useEffect(() => { const controller = new AbortController(); void refresh(controller.signal); return () => controller.abort(); }, [refresh]);
+  useEffect(() => {
+    if (initialQuery.current === query) return;
+    initialQuery.current = null;
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh, query]);
   return { data, error, loading, refreshing, refresh };
 }
 

@@ -22,7 +22,10 @@ export async function getAdminRole(
   if (error && !["PGRST205", "42P01"].includes(error.code))
     throw new PaymentError("admin_unavailable", 503);
   if (data && ["owner", "payments"].includes(data.role)) return data.role;
-  return (await isPaymentAdmin(db, userId)) ? "payments" : null;
+  // The membership table is authoritative once installed. Only consult the
+  // legacy role table on databases that have not received the admin migration.
+  // This also avoids a second database request for every ordinary student.
+  return error && (await isPaymentAdmin(db, userId)) ? "payments" : null;
 }
 export async function adminSession() {
   const auth = await requireAuth();
