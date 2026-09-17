@@ -125,7 +125,7 @@ function ResultIndicator({
 }) {
   if (isPartial) {
     return (
-      <div className="mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold bg-primary-500/20 text-primary-400">
+      <div className="mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold bg-red-500/20 text-red-600 dark:text-red-400">
         ~
       </div>
     );
@@ -153,8 +153,6 @@ function ScoreBadge({
   const color =
     score === maxScore
       ? "bg-green-500/20 text-green-700 dark:text-green-400 border-green-600/30 dark:border-green-400/30"
-      : score > 0
-      ? "bg-primary-500/20 text-primary-400 border-primary-500/30"
       : "bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/30";
 
   return (
@@ -251,8 +249,8 @@ function NonMCQResult({
 
       {/* AI grading feedback */}
       {gradingFeedback && (
-        <div className="p-4 bg-primary-500/5 border border-primary-500/20 rounded-xl">
-          <p className="text-primary-400 text-xs mb-2">تقييم المصحح:</p>
+        <div className="p-4 bg-red-500/5 border border-red-500/20 rounded-xl">
+          <p className="text-red-600 dark:text-red-400 text-xs mb-2">تقييم المصحح:</p>
           <MathMarkdown
             content={gradingFeedback}
             className="prose prose-sm max-w-none text-text-secondary"
