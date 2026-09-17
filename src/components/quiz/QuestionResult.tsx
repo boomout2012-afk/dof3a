@@ -134,8 +134,8 @@ function ResultIndicator({
     <div
       className={`mt-0.5 shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold ${
         isCorrect
-          ? "bg-accent-500/20 text-accent-400"
-          : "bg-red-500/20 text-red-400"
+          ? "bg-green-500/20 text-green-700 dark:text-green-400"
+          : "bg-red-500/20 text-red-600 dark:text-red-400"
       }`}
     >
       {isCorrect ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
@@ -152,10 +152,10 @@ function ScoreBadge({
 }) {
   const color =
     score === maxScore
-      ? "bg-accent-500/20 text-accent-400 border-accent-500/30"
+      ? "bg-green-500/20 text-green-700 dark:text-green-400 border-green-600/30 dark:border-green-400/30"
       : score > 0
       ? "bg-primary-500/20 text-primary-400 border-primary-500/30"
-      : "bg-red-500/20 text-red-400 border-red-500/30";
+      : "bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/30";
 
   return (
     <span
@@ -186,7 +186,7 @@ function MCQResult({
             key={key}
             className={`w-full text-right px-4 py-3 rounded-xl border-2 flex items-center gap-3 ${
               isThisCorrect
-                ? "border-accent-500 bg-accent-500/10"
+                ? "border-green-600 dark:border-green-400 bg-green-500/10"
                 : isUserChoice && !isThisCorrect
                 ? "border-red-500 bg-red-500/10"
                 : "border-border"
@@ -202,10 +202,10 @@ function MCQResult({
               />
             </span>
             {isThisCorrect && (
-              <Check className="h-5 w-5 text-accent-400 shrink-0" />
+              <Check className="h-5 w-5 text-green-700 dark:text-green-400 shrink-0" />
             )}
             {isUserChoice && !isThisCorrect && (
-              <X className="h-5 w-5 text-red-400 shrink-0" />
+              <X className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0" />
             )}
           </div>
         );
@@ -241,8 +241,8 @@ function NonMCQResult({
       </div>
 
       {/* Model answer */}
-      <div className="p-4 bg-accent-500/5 border border-accent-500/20 rounded-xl">
-        <p className="text-accent-400 text-xs mb-2">الإجابة النموذجية:</p>
+      <div className="p-4 bg-green-500/5 border border-green-600/20 dark:border-green-400/20 rounded-xl">
+        <p className="text-green-700 dark:text-green-400 text-xs mb-2">الإجابة النموذجية:</p>
         <MathMarkdown
           content={correctAnswer}
           className="prose prose-sm max-w-none text-text-primary"
