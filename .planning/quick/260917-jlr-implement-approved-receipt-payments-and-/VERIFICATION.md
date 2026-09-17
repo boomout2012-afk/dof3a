@@ -41,8 +41,10 @@ dependency advisory remains after the scoped UUID override.
 
 Additive migration 002 was applied to Supabase as `20260917130248`, then the
 owner-requested 49,999 SDG price and payment administrator were provisioned and
-read back. Actual Supabase password sign-in succeeded. Checkout and all banks
-remain disabled. Migration 003, actual signed Storage transfer verification, live
-paid Gemini extraction and paired bank statement validation remain release gates.
+read back. Actual Supabase password sign-in succeeded. A synthetic PNG was uploaded
+using a real signed upload token; signed retrieval returned 200 with identical
+bytes, public retrieval was denied (400), and the test object was removed. Checkout
+and all banks remain disabled. Migration 003, live paid Gemini extraction and
+paired bank statement validation remain release gates.
 The initial Git-triggered preview failed at prerender because Vercel Preview
 lacked the public Supabase URL/key; the local production build passed.

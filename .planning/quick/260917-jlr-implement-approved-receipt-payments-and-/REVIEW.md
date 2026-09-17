@@ -50,5 +50,7 @@ No bank account ownership, real receipt authenticity, paired statement reference
 mapping or paid Gemini configuration was inferred from the provided photos.
 Banks are seeded disabled. Browser tests use mocked payment/auth infrastructure;
 database tests run real PostgreSQL with Supabase-compatible role/storage stubs.
-A configured Supabase staging run is still needed to validate actual signed
-Storage transfers and bank-specific evidence before enabling customer payments.
+After additive production setup, a synthetic signed Storage upload/read check
+passed and public access was denied; the test object was removed. Bank-specific
+evidence and a complete staged checkout still need validation before enabling
+customer payments.

@@ -84,6 +84,10 @@ export async function middleware(request: NextRequest) {
   if (isProtected && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
+    url.searchParams.delete("next");
+    if (request.nextUrl.pathname === "/admin/payments") {
+      url.searchParams.set("next", "/admin/payments");
+    }
     return NextResponse.redirect(url);
   }
 
@@ -95,7 +99,10 @@ export async function middleware(request: NextRequest) {
 
   if (isAuthPage && user) {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    url.pathname = request.nextUrl.pathname === "/auth/login" && request.nextUrl.searchParams.get("next") === "/admin/payments"
+      ? "/admin/payments"
+      : "/dashboard";
+    url.searchParams.delete("next");
     return NextResponse.redirect(url);
   }
 

@@ -20,7 +20,9 @@ export default function LoginPage() {
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) { setError("البريد الإلكتروني أو كلمة المرور غير صحيحة"); setLoading(false); return; }
-    router.push("/dashboard");
+    // Only this fixed internal destination can bypass the student landing page.
+    const returnToAdmin = new URLSearchParams(window.location.search).get("next") === "/admin/payments";
+    router.push(returnToAdmin ? "/admin/payments" : "/dashboard");
   }
 
   return (
