@@ -124,7 +124,7 @@ function MCQInput({
             disabled={disabled}
             className={`w-full text-right px-4 py-3 rounded-xl border-2 transition-all flex items-center gap-3 ${
               showResult && isCorrect
-                ? "border-accent-500 bg-accent-500/10"
+                ? "border-green-600 dark:border-green-400 bg-green-500/10"
                 : showResult && isSelected && !isCorrect
                   ? "border-red-500 bg-red-500/10"
                   : isSelected
@@ -142,10 +142,10 @@ function MCQInput({
               />
             </span>
             {showResult && isCorrect && (
-              <Check className="h-5 w-5 text-accent-400 shrink-0" />
+              <Check className="h-5 w-5 text-green-700 dark:text-green-400 shrink-0" />
             )}
             {showResult && isSelected && !isCorrect && (
-              <X className="h-5 w-5 text-red-400 shrink-0" />
+              <X className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0" />
             )}
           </button>
         );
