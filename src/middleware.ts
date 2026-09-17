@@ -50,6 +50,12 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Admin API handlers validate the user and permissions themselves and can
+  // refresh cookies. Avoid a second network auth lookup before every API call.
+  if (request.nextUrl.pathname.startsWith("/api/admin/")) {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(

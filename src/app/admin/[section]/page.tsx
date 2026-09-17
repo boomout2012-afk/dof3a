@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { adminSession } from "@/lib/admin/server";
+import { adminPageSession as adminSession } from "@/lib/admin/page-session";
 import { adminArea, canAccess } from "@/lib/admin/permissions";
 import { Students } from "@/components/admin/Students";
 import { AdminAccount } from "@/components/admin/Account";

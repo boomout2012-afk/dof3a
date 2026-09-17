@@ -74,3 +74,22 @@ no page overflow. Visual checks used synthetic records; real database authorizat
 was verified separately. Production build and 360 unit tests passed. The refreshed
 Supabase Security Advisor reports no errors; its seven warnings concern existing
 usage/trigger functions and password protection, not the new admin functions.
+
+## Admin navigation performance
+
+Payment reads accept a validated `view` and load only tables needed by that tab.
+Plans, banks and payment audit each make one database request instead of ten.
+Orders still load the evidence and transaction candidates needed for review;
+statements retain reconciliation data and independent pagination. Legacy callers
+without a view retain the complete response. Switching tabs remounts the scoped
+workspace so records from the previous section cannot appear as current data.
+
+Layout/page authorization is shared only within a React server render. API handlers
+still authenticate and check permissions on each request; middleware avoids a
+redundant auth lookup for these protected admin API handlers. No cross-user or
+persistent authorization cache is introduced. Loading UI keeps navigation responsive.
+
+Read-only measurements against the connected database on 2026-09-17: warm full
+summary 737–882 ms, plans 375–467 ms, banks 368–379 ms, audit 348–363 ms. These measure
+data retrieval, not complete browser navigation; cold connections and network
+conditions vary. Production build and 368 unit tests passed after this change.

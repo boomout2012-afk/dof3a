@@ -87,6 +87,7 @@ export interface AdminPaymentSummary {
 }
 export interface PaymentPage { page: number; pageSize: number; total: number; hasNext: boolean }
 export interface AdminPaymentQuery {
+  view?: "all" | "orders" | "statements" | "audit" | "plans" | "banks" | "settings";
   orderPage: number; statementPage: number; transactionPage: number; auditPage: number; pageSize: number;
   orderStatus: "all" | OrderStatus | ReconciliationStatus;
   orderSearch: string;

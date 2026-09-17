@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { AdminFrame } from "@/components/admin/AdminFrame";
-import { adminSession } from "@/lib/admin/server";
+import { adminPageSession as adminSession } from "@/lib/admin/page-session";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 

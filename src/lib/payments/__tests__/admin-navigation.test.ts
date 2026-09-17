@@ -182,3 +182,14 @@ describe("role-aware destinations", () => {
     expect(res.headers.get("location")).toBe(`${ORIGIN}/admin/audit`);
   });
 });
+
+describe("admin API middleware", () => {
+  it("leaves authentication to the protected route handler instead of repeating the remote lookup", async () => {
+    auth.getUser.mockClear();
+    const response = await middleware(
+      new NextRequest(`${ORIGIN}/api/admin/payments?view=plans`),
+    );
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(auth.getUser).not.toHaveBeenCalled();
+  });
+});

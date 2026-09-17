@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   getAdminPaymentSection,
+  type AdminPaymentSection,
   getAdminPaymentUrl,
 } from "@/lib/payments/admin-navigation";
 import PageHeading from "@/components/PageHeading";
@@ -29,6 +30,17 @@ import { AdminTransactions } from "@/components/payments/AdminTransactions";
 export function AdminPaymentsWorkspace({
   sectionOverride,
 }: { sectionOverride?: "plans" | "banks" } = {}) {
+  const searchParams = useSearchParams();
+  const section =
+    sectionOverride || getAdminPaymentSection(searchParams.get("section"));
+  return <AdminPaymentSectionWorkspace key={section} section={section} />;
+}
+
+function AdminPaymentSectionWorkspace({
+  section,
+}: {
+  section: AdminPaymentSection;
+}) {
   const [query, setQuery] = useState<AdminPaymentQuery>({
     orderPage: 1,
     statementPage: 1,
@@ -42,7 +54,7 @@ export function AdminPaymentsWorkspace({
     transactionSearch: "",
   });
   const queryString = new URLSearchParams(
-    Object.entries(query)
+    Object.entries({ ...query, view: section })
       .filter(([, value]) => value !== undefined && value !== "")
       .map(([key, value]) => [key, String(value)]),
   ).toString();
@@ -50,9 +62,6 @@ export function AdminPaymentsWorkspace({
     usePaymentData<AdminPaymentSummary>(true, queryString);
   const changeQuery = (change: Partial<AdminPaymentQuery>) =>
     setQuery((previous) => ({ ...previous, ...change }));
-  const searchParams = useSearchParams();
-  const section =
-    sectionOverride || getAdminPaymentSection(searchParams.get("section"));
   if (loading) return <PaymentLoading />;
   if (!data)
     return (
@@ -113,7 +122,7 @@ export function AdminPaymentsWorkspace({
         </ActionButton>
       </PageHeading>
       {error && <Notice error>{error}</Notice>}
-      {!sectionOverride && (
+      {["orders", "statements"].includes(section) && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {metrics.map((metric) => (
             <div

@@ -69,6 +69,9 @@ async function relatedRows<T>(db: SupabaseClient, table: string, column: string,
 
 export async function getAdminPaymentSummary(db: SupabaseClient, query: AdminPaymentQuery = adminPaymentQuerySchema.parse({})): Promise<AdminPaymentSummary> {
   const { pageSize } = query;
+  const includes = (...views: string[]) => !query.view || query.view === "all" || views.includes(query.view);
+  const empty = { data: [], count: 0, error: null };
+  const metricsNeeded = includes("orders", "statements");
   const statementPageSize = Math.min(pageSize, 5); // Each draft may contain up to 1,000 editable rows.
   let ordersQuery = db.from("payment_orders").select("*", { count: "exact" });
   if (["awaiting_statement", "matched", "flagged"].includes(query.orderStatus)) {
@@ -89,21 +92,23 @@ export async function getAdminPaymentSummary(db: SupabaseClient, query: AdminPay
   if (query.transactionSearch) transactionsQuery = transactionsQuery.ilike("transaction_reference", `%${query.transactionSearch}%`);
   const countOrders = () => db.from("payment_orders").select("id", { count: "exact", head: true });
   const [plan, accounts, orders, statements, transactions, audit, awaitingCount, reviewCount, matchedCount, flaggedCount] = await Promise.all([
-    db.from("payment_plans").select("*").eq("id", "premium_monthly").maybeSingle(),
-    db.from("payment_bank_accounts").select("*").order("bank"),
-    ordersQuery.order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.orderPage - 1) * pageSize, query.orderPage * pageSize - 1),
-    statementsQuery.order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.statementPage - 1) * statementPageSize, query.statementPage * statementPageSize - 1),
-    transactionsQuery.order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.transactionPage - 1) * pageSize, query.transactionPage * pageSize - 1),
-    db.from("payment_audit_events").select("*", { count: "exact" }).order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.auditPage - 1) * pageSize, query.auditPage * pageSize - 1),
-    countOrders().eq("status", "accepted").eq("reconciliation_status", "awaiting_statement"),
-    countOrders().eq("status", "needs_review"), countOrders().eq("reconciliation_status", "matched"), countOrders().eq("reconciliation_status", "flagged"),
+    includes("plans", "settings") ? db.from("payment_plans").select("*").eq("id", "premium_monthly").maybeSingle() : {data:null,error:null},
+    includes("banks", "settings", "orders", "statements") ? db.from("payment_bank_accounts").select("*").order("bank") : empty,
+    includes("orders") ? ordersQuery.order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.orderPage - 1) * pageSize, query.orderPage * pageSize - 1) : empty,
+    includes("statements") ? statementsQuery.order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.statementPage - 1) * statementPageSize, query.statementPage * statementPageSize - 1) : empty,
+    includes("orders", "statements") ? transactionsQuery.order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.transactionPage - 1) * pageSize, query.transactionPage * pageSize - 1) : empty,
+    includes("audit") ? db.from("payment_audit_events").select("*", { count: "exact" }).order("created_at", { ascending: false }).order("id", { ascending: false }).range((query.auditPage - 1) * pageSize, query.auditPage * pageSize - 1) : empty,
+    metricsNeeded ? countOrders().eq("status", "accepted").eq("reconciliation_status", "awaiting_statement") : empty,
+    metricsNeeded ? countOrders().eq("status", "needs_review") : empty,
+    metricsNeeded ? countOrders().eq("reconciliation_status", "matched") : empty,
+    metricsNeeded ? countOrders().eq("reconciliation_status", "flagged") : empty,
   ]);
   [plan, accounts, orders, statements, transactions, audit, awaitingCount, reviewCount, matchedCount, flaggedCount].forEach((result) => checkQuery(result.error));
   if ([awaitingCount, reviewCount, matchedCount, flaggedCount].some((result) => result.count === null)) throw new PaymentError("payments_unavailable", 503);
   const orderRows = orders.data || [];
   const orderIds = orderRows.map((order) => order.id);
   const transactionRows = transactions.data || [];
-  const enabledAccounts = (accounts.data || []).filter((account) => account.enabled);
+  const enabledAccounts = (includes("statements") ? accounts.data || [] : []).filter((account) => account.enabled);
   const [receipts, grants, orderMatches, transactionMatches, coverage] = await Promise.all([
     relatedRows<PaymentReceipt>(db, "payment_receipts", "order_id", orderIds, RECEIPT_COLUMNS),
     relatedRows<SubscriptionGrant>(db, "subscription_grants", "order_id", orderIds),
