@@ -15,6 +15,7 @@ import {
   BarChart3,
   Lightbulb,
   ChevronDown,
+  CreditCard,
 } from "lucide-react";
 import { UserProfileProvider, useProfile } from "@/contexts/UserProfileContext";
 import { createClient } from "@/lib/supabase/client";
@@ -29,6 +30,7 @@ const navItems = [
   { href: "/exams", label: "أوراق سابقة", icon: FileText },
 ];
 const personalItems = [
+  { href: "/billing", label: "الاشتراك والمدفوعات", icon: CreditCard },
   { href: "/progress", label: "رحلة تقدّمي", icon: BarChart3 },
   { href: "/settings", label: "الإعدادات", icon: Settings },
 ];

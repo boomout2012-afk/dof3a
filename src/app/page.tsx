@@ -97,7 +97,7 @@ export default function LandingPage() {
               </span>
               <span>
                 <Check size={15} />
-                بدون حصص استخدام يومية
+                خطط تناسب رحلتك الدراسية
               </span>
             </div>
           </div>

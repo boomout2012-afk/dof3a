@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/require-auth", () => ({ requireAuth: mocks.requireAuth }));
+vi.mock("@/lib/payments/server", () => ({
+  createPaymentServiceClient: () => ({ from: mocks.from, rpc: mocks.rpc }),
+}));
 vi.mock("@/lib/rag/chain", () => ({ ragChatStream: mocks.chat }));
 vi.mock("@/lib/rag/retriever", () => ({
   retrieveRelevantChunks: vi.fn().mockResolvedValue([]),
@@ -50,9 +53,9 @@ function request(body: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Even an exhausted legacy database quota must not block study tools.
+  // Each study route must consult the effective subscription allowance.
   mocks.rpc.mockResolvedValue({
-    data: [{ allowed: false, remaining: 0, daily_limit: 2 }],
+    data: [{ allowed: true, remaining: 9, daily_limit: 10 }],
     error: null,
   });
   mocks.from.mockImplementation((table: string) => {
@@ -95,9 +98,9 @@ beforeEach(() => {
 });
 
 describe.each(handlers)(
-  "$feature without daily quotas",
+  "$feature subscription allowance",
   ({ feature, handler, body }) => {
-    it("continues generating and saving after the former daily quota", async () => {
+    it("generates and saves while the current plan allows it", async () => {
       if (feature === "guide")
         mocks.generateText.mockResolvedValue("# Newton's second law\nF = ma");
       for (let i = 0; i < 7; i++) {
@@ -117,7 +120,14 @@ describe.each(handlers)(
           ).toBeGreaterThan(0);
         }
       }
-      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        feature === "quiz"
+          ? "reserve_quiz_generation"
+          : "check_and_increment_usage",
+        feature === "quiz"
+          ? { p_user_id: id, p_quiz_id: expect.any(String) }
+          : { p_user_id: id, p_feature: feature },
+      );
       expect(mocks.from).toHaveBeenCalledWith(
         feature === "chat"
           ? "chat_messages"
@@ -125,6 +135,28 @@ describe.each(handlers)(
             ? "quizzes"
             : "study_guides",
       );
+    });
+
+    it("stops before AI work when the daily allowance is exhausted", async () => {
+      mocks.rpc.mockResolvedValue({
+        data: [{ allowed: false, remaining: 0, daily_limit: 2 }],
+        error: null,
+      });
+      const response = await handler(request(body));
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({
+        error: "daily_limit_reached",
+      });
+      expect(mocks.from).not.toHaveBeenCalled();
+      expect(mocks.generateText).not.toHaveBeenCalled();
+      expect(mocks.chat).not.toHaveBeenCalled();
+    });
+
+    it("does not generate when subscription verification is unavailable", async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: { code: "offline" } });
+      expect((await handler(request(body))).status).toBe(503);
+      expect(mocks.generateText).not.toHaveBeenCalled();
+      expect(mocks.chat).not.toHaveBeenCalled();
     });
 
     it("still requires authentication", async () => {

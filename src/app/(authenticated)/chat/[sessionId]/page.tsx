@@ -130,6 +130,13 @@ export default function ChatSessionPage() {
         }),
       });
 
+      if (response.status === 429) {
+        const issue = await response.json();
+        if (issue.error === "daily_limit_reached") {
+          router.push("/limit-reached?feature=chat");
+          return;
+        }
+      }
       if (!response.ok) throw new Error("Failed to get response");
 
       const reader = response.body?.getReader();

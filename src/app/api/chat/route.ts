@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ragChatStream } from "@/lib/rag/chain";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { chatRequestSchema } from "@/lib/validations/chat";
+import { checkUsage, usageUnavailableResponse } from "@/lib/usage";
 
 export const maxDuration = 60;
 import { resolveSubjectId } from "@/lib/subjects";
@@ -17,14 +18,26 @@ export async function POST(req: NextRequest) {
   const parsed = chatRequestSchema.safeParse(body);
   if (!parsed.success) {
     return new Response(
-      JSON.stringify({
-        error: "Invalid input",
-        details: parsed.error.flatten().fieldErrors,
-      }),
-      { status: 400 },
+      JSON.stringify({ error: "Invalid input", details: parsed.error.flatten().fieldErrors }),
+      { status: 400 }
     );
   }
   const { message, subjectId, chatHistory, sessionId } = parsed.data;
+
+  // --- Usage limit check (USG-04) ---
+  const usage = await checkUsage(supabase, user.id, "chat");
+  if (usage.unavailable) return usageUnavailableResponse();
+  if (!usage.allowed) {
+    return new Response(
+      JSON.stringify({
+        error: "daily_limit_reached",
+        message: "وصلت للحد اليومي للمحادثات",
+        remaining: 0,
+        dailyLimit: usage.dailyLimit,
+      }),
+      { status: 429, headers: { "Content-Type": "application/json" } }
+    );
+  }
 
   // Resolve subject slug → UUID if provided
   let resolvedSubjectId: string | null = null;
@@ -50,10 +63,7 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (createError) {
-      console.error(
-        "[chat] Failed to auto-create session:",
-        createError.message,
-      );
+      console.error("[chat] Failed to auto-create session:", createError.message);
       // Continue without persistence — don't break the chat experience
     } else {
       activeSessionId = newSession.id;
@@ -64,7 +74,7 @@ export async function POST(req: NextRequest) {
     const { stream, sources } = await ragChatStream(
       message,
       subjectId ?? undefined,
-      chatHistory,
+      chatHistory
     );
 
     const encoder = new TextEncoder();
@@ -78,16 +88,16 @@ export async function POST(req: NextRequest) {
         if (activeSessionId) {
           controller.enqueue(
             encoder.encode(
-              `data: ${JSON.stringify({ type: "session", sessionId: activeSessionId })}\n\n`,
-            ),
+              `data: ${JSON.stringify({ type: "session", sessionId: activeSessionId })}\n\n`
+            )
           );
         }
 
         // Send sources
         controller.enqueue(
           encoder.encode(
-            `data: ${JSON.stringify({ type: "sources", sources })}\n\n`,
-          ),
+            `data: ${JSON.stringify({ type: "sources", sources })}\n\n`
+          )
         );
 
         // Stream the AI response, accumulating text
@@ -97,14 +107,14 @@ export async function POST(req: NextRequest) {
             fullResponseText += text;
             controller.enqueue(
               encoder.encode(
-                `data: ${JSON.stringify({ type: "text", text })}\n\n`,
-              ),
+                `data: ${JSON.stringify({ type: "text", text })}\n\n`
+              )
             );
           }
         }
 
         controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ type: "done" })}\n\n`),
+          encoder.encode(`data: ${JSON.stringify({ type: "done" })}\n\n`)
         );
 
         // --- Persist messages BEFORE closing the stream ---
@@ -114,34 +124,30 @@ export async function POST(req: NextRequest) {
         if (activeSessionId && fullResponseText) {
           try {
             // Insert user message
-            const { error: userMsgError } = await supabase
-              .from("chat_messages")
-              .insert({
-                session_id: activeSessionId,
-                role: "user",
-                content: message,
-                sources: [],
-              });
+            const { error: userMsgError } = await supabase.from("chat_messages").insert({
+              session_id: activeSessionId,
+              role: "user",
+              content: message,
+              sources: [],
+            });
 
             if (userMsgError) {
               console.error(
-                `[chat] persist user-msg failed | user=${user.id} session=${activeSessionId} code=${userMsgError.code} msg=${userMsgError.message}`,
+                `[chat] persist user-msg failed | user=${user.id} session=${activeSessionId} code=${userMsgError.code} msg=${userMsgError.message}`
               );
             }
 
             // Insert assistant response with sources
-            const { error: assistantMsgError } = await supabase
-              .from("chat_messages")
-              .insert({
-                session_id: activeSessionId,
-                role: "assistant",
-                content: fullResponseText,
-                sources: sources ?? [],
-              });
+            const { error: assistantMsgError } = await supabase.from("chat_messages").insert({
+              session_id: activeSessionId,
+              role: "assistant",
+              content: fullResponseText,
+              sources: sources ?? [],
+            });
 
             if (assistantMsgError) {
               console.error(
-                `[chat] persist assistant-msg failed | user=${user.id} session=${activeSessionId} code=${assistantMsgError.code} msg=${assistantMsgError.message}`,
+                `[chat] persist assistant-msg failed | user=${user.id} session=${activeSessionId} code=${assistantMsgError.code} msg=${assistantMsgError.message}`
               );
             }
 
@@ -153,18 +159,15 @@ export async function POST(req: NextRequest) {
 
             if (sessionUpdateError) {
               console.warn(
-                `[chat] session timestamp update failed | user=${user.id} session=${activeSessionId} code=${sessionUpdateError.code} msg=${sessionUpdateError.message}`,
+                `[chat] session timestamp update failed | user=${user.id} session=${activeSessionId} code=${sessionUpdateError.code} msg=${sessionUpdateError.message}`
               );
             }
 
             persistSuccess = !userMsgError && !assistantMsgError;
           } catch (persistError) {
-            const errMsg =
-              persistError instanceof Error
-                ? persistError.message
-                : String(persistError);
+            const errMsg = persistError instanceof Error ? persistError.message : String(persistError);
             console.error(
-              `[chat] persist threw | user=${user.id} session=${activeSessionId} error=${errMsg}`,
+              `[chat] persist threw | user=${user.id} session=${activeSessionId} error=${errMsg}`
             );
           }
         } else {
@@ -175,8 +178,8 @@ export async function POST(req: NextRequest) {
         // Notify client of persistence outcome before closing
         controller.enqueue(
           encoder.encode(
-            `data: ${JSON.stringify({ type: "persist", success: persistSuccess })}\n\n`,
-          ),
+            `data: ${JSON.stringify({ type: "persist", success: persistSuccess })}\n\n`
+          )
         );
 
         controller.close();
@@ -193,11 +196,11 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
     console.error(
-      `[chat] stream error | user=${user.id} session=${activeSessionId ?? "none"} error=${errMsg}`,
+      `[chat] stream error | user=${user.id} session=${activeSessionId ?? "none"} error=${errMsg}`
     );
     return new Response(
       JSON.stringify({ error: "Failed to generate response" }),
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useProfile } from "@/contexts/UserProfileContext";
 import StudyArtwork from "@/components/StudyArtwork";
+import UsageCredits from "@/components/dashboard/UsageCredits";
 
 const actions = [
   {
@@ -72,6 +73,16 @@ export default function DashboardPage() {
           </Link>
         </div>
         <StudyArtwork compact />
+      </section>
+      <section className="mt-6" aria-label="رصيد المذاكرة">
+        <UsageCredits />
+        <Link
+          href="/billing"
+          className="mt-3 inline-flex items-center gap-2 rounded-lg py-2 text-sm text-primary-400 hover:underline"
+        >
+          الاشتراك في دفعة مميز وإدارة المدفوعات
+          <ArrowLeft aria-hidden="true" size={16} />
+        </Link>
       </section>
       <div className="flex justify-between items-center gap-3 mt-9 mb-5">
         <h2 className="font-display font-extrabold text-xl">

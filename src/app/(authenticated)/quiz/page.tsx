@@ -1,8 +1,7 @@
 "use client";
 
-import PageHeading from "@/components/PageHeading";
-
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useProfile } from "@/contexts/UserProfileContext";
 import MathMarkdown from "@/components/MathMarkdown";
 import QuestionRenderer from "@/components/quiz/QuestionRenderer";
@@ -20,6 +19,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { fireConfettiBurst } from "@/components/Confetti";
+import UsageCredits from "@/components/dashboard/UsageCredits";
+import PageHeading from "@/components/PageHeading";
 
 /* ---------- types ---------- */
 
@@ -67,6 +68,7 @@ interface QuizHistoryEntry {
 type Tab = "quiz" | "history";
 
 export default function QuizPage() {
+  const router = useRouter();
   const { subjects } = useProfile();
 
   /* quiz state */
@@ -78,6 +80,7 @@ export default function QuizPage() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submissionLocked, setSubmissionLocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [expandedExplanation, setExpandedExplanation] = useState<number | null>(
     null,
@@ -111,6 +114,7 @@ export default function QuizPage() {
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
+    setSubmissionLocked(false);
     setScore(null);
     setQuizId(null);
     setResultQuestions([]);
@@ -127,6 +131,11 @@ export default function QuizPage() {
         }),
       });
       if (res.status === 429) {
+        const issue = await res.json();
+        if (issue.error === "daily_limit_reached") {
+          router.push("/limit-reached?feature=quiz");
+          return;
+        }
         throw new Error("طلبات متتالية كثيرة. انتظر شوية وحاول تاني.");
       }
       if (!res.ok) throw new Error("generate failed");
@@ -140,10 +149,10 @@ export default function QuizPage() {
       );
       setQuestions(normalized);
       setQuizId(data.quizId ?? null);
-    } catch (error) {
+    } catch (cause) {
       setError(
-        error instanceof Error && error.message !== "generate failed"
-          ? error.message
+        cause instanceof Error && cause.message !== "generate failed"
+          ? cause.message
           : "حدث خطأ في إنشاء الامتحان. حاول مرة تانية.",
       );
     } finally {
@@ -154,7 +163,7 @@ export default function QuizPage() {
   /* ---------- select/change answer ---------- */
 
   function handleAnswerChange(questionIndex: number, value: string) {
-    if (submitted || submitting) return;
+    if (submitted || submitting || submissionLocked) return;
     setAnswers((prev) => ({ ...prev, [questionIndex]: value }));
   }
 
@@ -162,85 +171,54 @@ export default function QuizPage() {
 
   async function submitQuiz() {
     if (submitting) return;
+    if (!quizId) {
+      setError("تعذّر حفظ الامتحان. أنشئ امتحاناً جديداً للمحاولة.");
+      return;
+    }
     setSubmitting(true);
-
-    // If we have a quizId (authenticated + DB persisted), submit via API
-    if (quizId) {
-      try {
-        const answerEntries = questions.map((q, idx) => ({
-          questionId: q.id!,
-          answer: answers[idx] || "",
-        }));
-
-        const res = await fetch("/api/quiz/submit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quizId, answers: answerEntries }),
-        });
-
-        if (!res.ok) throw new Error("submit failed");
-        const data = await res.json();
-
-        // The submit endpoint returns per-question scoring
-        setResultQuestions(data.questions || []);
-
-        // Use weighted score from server
-        const totalEarned = (data.questions || []).reduce(
-          (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
-          0,
+    setSubmissionLocked(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/quiz/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quizId,
+          answers: questions.map((q, idx) => ({
+            questionId: q.id,
+            answer: answers[idx] || "",
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 202 || !res.ok) {
+        setError(
+          data.message || "لم يكتمل التصحيح. أعد المحاولة بنفس الإجابات.",
         );
-        const totalPossible = (data.questions || []).reduce(
-          (sum: number, q: QuestionResultData) =>
-            sum + (q.maxScore ?? q.max_score ?? 1),
-          0,
-        );
-
-        setScore({
-          earned: totalEarned,
-          total: totalPossible,
-          percent: data.score,
-        });
-        setSubmitted(true);
-        fireConfettiBurst();
-      } catch {
-        // Fallback to client-side scoring on submit failure
-        clientSideScore();
+        return;
       }
-    } else {
-      // Client-side scoring for unauthenticated users
-      clientSideScore();
-    }
-
-    setSubmitting(false);
-  }
-
-  function clientSideScore() {
-    // Client-side can only score MCQ questions deterministically
-    const mcqQuestions = questions.filter((q) => q.type === "mcq");
-    const mcqCorrect = mcqQuestions.reduce((acc, q, _i) => {
-      const idx = questions.indexOf(q);
-      return answers[idx] === q.correctAnswer ? acc + 1 : acc;
-    }, 0);
-
-    if (hasNonMCQ) {
-      // Can only score MCQ portion client-side
+      setResultQuestions(data.questions || []);
+      const totalEarned = (data.questions || []).reduce(
+        (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
+        0,
+      );
+      const totalPossible = (data.questions || []).reduce(
+        (sum: number, q: QuestionResultData) =>
+          sum + (q.maxScore ?? q.max_score ?? 1),
+        0,
+      );
       setScore({
-        earned: mcqCorrect,
-        total: mcqQuestions.length,
-        percent:
-          mcqQuestions.length > 0
-            ? Math.round((mcqCorrect / mcqQuestions.length) * 100)
-            : 0,
+        earned: totalEarned,
+        total: totalPossible,
+        percent: data.score,
       });
-    } else {
-      setScore({
-        earned: mcqCorrect,
-        total: questions.length,
-        percent: Math.round((mcqCorrect / questions.length) * 100),
-      });
+      setSubmitted(true);
+      fireConfettiBurst();
+    } catch {
+      setError("تعذّر الاتصال. أعد المحاولة؛ لن يُخصم رصيد إضافي للتصحيح.");
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitted(true);
-    fireConfettiBurst();
   }
 
   /* ---------- reset ---------- */
@@ -249,6 +227,7 @@ export default function QuizPage() {
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
+    setSubmissionLocked(false);
     setScore(null);
     setQuizId(null);
     setExpandedExplanation(null);
@@ -361,6 +340,11 @@ export default function QuizPage() {
       {/* ===== QUIZ TAB ===== */}
       {tab === "quiz" && (
         <>
+          {/* Usage credits */}
+          <div className="mb-4">
+            <UsageCredits filter="quiz" />
+          </div>
+
           {/* Subject Selection + Topic + Length */}
           {questions.length === 0 && !loading && (
             <div className="glass rounded-2xl p-8 opacity-0 animate-fade-up">
@@ -547,7 +531,7 @@ export default function QuizPage() {
                       answer={answers[qi] || ""}
                       onAnswerChange={(val) => handleAnswerChange(qi, val)}
                       submitted={false}
-                      disabled={false}
+                      disabled={submitting || submissionLocked}
                       options={q.options}
                       correctAnswer={q.correctAnswer}
                     />
@@ -591,6 +575,22 @@ export default function QuizPage() {
                       />
                     ))}
 
+              {error && (
+                <p
+                  role="status"
+                  className="rounded-xl border border-border p-4 mb-4 text-text-secondary"
+                >
+                  {error}
+                </p>
+              )}
+              {submissionLocked && !submitted && quizId && (
+                <Link
+                  className="block mb-4 text-primary-400 underline"
+                  href={`/quiz/${quizId}`}
+                >
+                  افتح صفحة الامتحان للمتابعة
+                </Link>
+              )}
               {/* Actions */}
               <div className="flex gap-3">
                 {!submitted ? (

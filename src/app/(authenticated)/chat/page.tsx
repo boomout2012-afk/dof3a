@@ -7,6 +7,7 @@ import { useProfile } from "@/contexts/UserProfileContext";
 import { Send, Loader2, ChevronDown, History } from "lucide-react";
 import MathMarkdown from "@/components/MathMarkdown";
 import LogoMark from "@/components/LogoMark";
+import UsageCredits from "@/components/dashboard/UsageCredits";
 import CitationCard, { type Citation } from "@/components/chat/CitationCard";
 import ChatSessions from "@/components/chat/ChatSessions";
 
@@ -74,6 +75,11 @@ export default function ChatPage() {
       });
 
       if (response.status === 429) {
+        const issue = await response.json();
+        if (issue.error === "daily_limit_reached") {
+          router.push("/limit-reached?feature=chat");
+          return;
+        }
         throw new Error("طلبات متتالية كثيرة. انتظر شوية وحاول تاني.");
       }
       if (!response.ok) throw new Error("Failed to get response");
@@ -219,6 +225,9 @@ export default function ChatPage() {
           </div>
         </div>
 
+        <div className="px-4 pt-3 shrink-0">
+          <UsageCredits key={String(loading)} filter="chat" />
+        </div>
         {/* Messages — scrollable, fills remaining space */}
         <div className="flex-1 overflow-y-auto px-4 py-6">
           {messages.length === 0 && (

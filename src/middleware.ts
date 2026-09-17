@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
+import { getAdminPaymentSection, getPaymentLoginDestination } from "@/lib/payments/admin-navigation";
 
 export async function middleware(request: NextRequest) {
   // --- IP Rate Limiting (API-04) ---
@@ -8,12 +9,15 @@ export async function middleware(request: NextRequest) {
     "/api/chat",
     "/api/quiz",
     "/api/guide",
+    "/api/usage",
+    "/api/payments",
+    "/api/admin/payments",
     "/auth/login",
     "/auth/signup",
     "/auth/callback",
   ];
   const isRateLimited = rateLimitedPrefixes.some((prefix) =>
-    request.nextUrl.pathname.startsWith(prefix),
+    request.nextUrl.pathname.startsWith(prefix)
   );
 
   if (isRateLimited) {
@@ -40,7 +44,7 @@ export async function middleware(request: NextRequest) {
         {
           status: 429,
           headers: { "Retry-After": String(result.retryAfter) },
-        },
+        }
       );
     }
   }
@@ -55,23 +59,17 @@ export async function middleware(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(
-          cookiesToSet: {
-            name: string;
-            value: string;
-            options?: Record<string, unknown>;
-          }[],
-        ) {
+        setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
           cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value),
+            request.cookies.set(name, value)
           );
           supabaseResponse = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options),
+            supabaseResponse.cookies.set(name, value, options)
           );
         },
       },
-    },
+    }
   );
 
   const {
@@ -79,34 +77,35 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // Protected routes
-  const protectedPaths = [
-    "/dashboard",
-    "/chat",
-    "/quiz",
-    "/guides",
-    "/exams",
-    "/progress",
-  ];
+  const protectedPaths = ["/dashboard", "/chat", "/quiz", "/guides", "/exams", "/progress", "/billing", "/admin"];
   const isProtected = protectedPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path),
+    request.nextUrl.pathname.startsWith(path)
   );
 
   if (isProtected && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
+    url.searchParams.delete("next");
+    url.searchParams.delete("section");
+    if (request.nextUrl.pathname === "/admin/payments") {
+      url.searchParams.set("next", "/admin/payments");
+      url.searchParams.set("section", getAdminPaymentSection(request.nextUrl.searchParams.get("section")));
+    }
     return NextResponse.redirect(url);
   }
 
   // Redirect logged-in users away from auth pages
   const authPaths = ["/auth/login", "/auth/signup"];
   const isAuthPage = authPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path),
+    request.nextUrl.pathname.startsWith(path)
   );
 
   if (isAuthPage && user) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
+    const destination = getPaymentLoginDestination(
+      request.nextUrl.pathname === "/auth/login" ? request.nextUrl.searchParams.get("next") : null,
+      request.nextUrl.searchParams.get("section")
+    );
+    return NextResponse.redirect(new URL(destination, request.url));
   }
 
   return supabaseResponse;

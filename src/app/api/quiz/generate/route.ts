@@ -7,6 +7,9 @@ import { SUBJECTS } from "@/lib/constants";
 export const maxDuration = 60;
 import { requireAuth } from "@/lib/auth/require-auth";
 import { quizGenerateSchema } from "@/lib/validations/quiz";
+import { checkUsage, usageUnavailableResponse } from "@/lib/usage";
+import { createPaymentServiceClient } from "@/lib/payments/server";
+import { randomUUID } from "node:crypto";
 import { resolveSubjectId } from "@/lib/subjects";
 import { calculateFormatCounts, type QuestionType } from "@/lib/quiz-types";
 import { validateQuestions } from "@/lib/quiz-validator";
@@ -31,10 +34,33 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
-      { status: 400 },
+      { status: 400 }
     );
   }
   const { subjectId, chapter, count } = parsed.data;
+
+  let service: ReturnType<typeof createPaymentServiceClient>;
+  try {
+    service = createPaymentServiceClient();
+  } catch {
+    return usageUnavailableResponse();
+  }
+
+  // --- Usage limit check (USG-04) ---
+  const quizId = randomUUID();
+  const usage = await checkUsage(supabase, user.id, "quiz", quizId);
+  if (usage.unavailable) return usageUnavailableResponse();
+  if (!usage.allowed) {
+    return NextResponse.json(
+      {
+        error: "daily_limit_reached",
+        message: "وصلت للحد اليومي للاختبارات",
+        remaining: 0,
+        dailyLimit: usage.dailyLimit,
+      },
+      { status: 429 }
+    );
+  }
 
   try {
     // Determine per-type question counts for this subject (≥30% MCQ)
@@ -55,8 +81,7 @@ export async function POST(req: NextRequest) {
     if (contextTexts.length === 0) {
       const subject = SUBJECTS.find((s) => s.id === subjectId);
       // English subjects get English fallback context
-      const isEnglishSubject =
-        subjectId === "english" || subjectId === "english_literature";
+      const isEnglishSubject = subjectId === "english" || subjectId === "english_literature";
       if (isEnglishSubject) {
         const subjectName = subject?.nameEn || subjectId;
         contextTexts = [
@@ -70,13 +95,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const prompt = buildQuizPrompt(
-      contextTexts,
-      count,
-      subjectId,
-      formatCounts,
-      chapter || undefined,
-    );
+    const prompt = buildQuizPrompt(contextTexts, count, subjectId, formatCounts, chapter || undefined);
     const response = await getProvider().generateText(prompt);
 
     // Parse JSON array from response — handle markdown fences
@@ -95,21 +114,19 @@ export async function POST(req: NextRequest) {
     // Normalize field names — Gemini may use either camelCase or snake_case
     // Each question now includes a `type` field; fallback to "mcq" if missing
     const questions = raw.map((q) => {
-      const qType = (q.type || "mcq") as string as QuestionType;
+      const qType = ((q.type || "mcq") as string) as QuestionType;
       const isMCQ = qType === "mcq";
 
       return {
         type: qType,
         topic: (q.topic || undefined) as string | undefined,
         question: (q.question || q.question_text || "") as string,
-        options: isMCQ ? ((q.options || {}) as Record<string, string>) : null,
+        options: isMCQ
+          ? ((q.options || {}) as Record<string, string>)
+          : null,
         correctAnswer: isMCQ
           ? ((q.correctAnswer || q.correct_answer || "A") as string)
-          : ((q.modelAnswer ||
-              q.model_answer ||
-              q.correctAnswer ||
-              q.correct_answer ||
-              "") as string),
+          : ((q.modelAnswer || q.model_answer || q.correctAnswer || q.correct_answer || "") as string),
         explanation: (q.explanation || null) as string | null,
         // Non-MCQ enrichments (passed through in API response for frontend)
         ...(qType === "calculation" && q.steps
@@ -127,7 +144,7 @@ export async function POST(req: NextRequest) {
     // uniform normalized shape for DB persistence.
     const { valid: validQuestions, rejected } = validateQuestions(
       questions as unknown as import("@/lib/quiz-types").GeneratedQuestion[],
-      subjectId,
+      subjectId
     );
 
     if (rejected.length > 0) {
@@ -140,121 +157,47 @@ export async function POST(req: NextRequest) {
     if (validQuestions.length === 0) {
       return NextResponse.json(
         { error: "All generated questions were rejected by quality filter" },
-        { status: 500 },
+        { status: 500 }
       );
     }
 
     // Cast back to the normalized route shape for DB access
-    const validNormalized = validQuestions as unknown as typeof questions;
+    const validNormalized = validQuestions.slice(0, count) as unknown as typeof questions;
 
-    // Persist to DB (user guaranteed by requireAuth)
-    let quizId: string | undefined;
-    let persistenceStatus: "saved" | "failed" = "failed";
-    {
-      try {
-        const resolvedSubjectId = await resolveSubjectId(subjectId);
-
-        const { data: quiz, error: quizError } = await supabase
-          .from("quizzes")
-          .insert({
-            user_id: user.id,
-            subject_id: resolvedSubjectId,
-            chapter: chapter || null,
-            question_count: validNormalized.length,
-            status: "pending",
-          })
-          .select("id")
-          .single();
-
-        if (quizError) {
-          console.error("[quiz/generate] Failed to create quiz row:", {
-            userId: user.id,
-            resolvedSubjectId,
-            errorCode: quizError.code,
-            errorMessage: quizError.message,
-          });
-        } else if (quiz) {
-          quizId = quiz.id;
-
-          // Insert questions with format-specific columns
-          const questionRows = validNormalized.map((q, idx) => ({
-            quiz_id: quizId!,
-            question_text: q.question,
-            question_type: q.type,
-            options: q.options, // null for non-MCQ
-            correct_answer: q.correctAnswer,
-            explanation: q.explanation || null,
-            max_score: DEFAULT_MAX_SCORE[q.type],
-            order_num: idx + 1,
-          }));
-
-          let insertedQuestions: Array<{
-            id: string;
-            order_num: number;
-          }> | null = null;
-          const { data: firstAttempt, error: questionsError } = await supabase
-            .from("quiz_questions")
-            .insert(questionRows)
-            .select("id, order_num");
-
-          if (questionsError) {
-            // Retry without max_score — handles DBs where the migration hasn't landed
-            console.warn(
-              "[quiz/generate] Insert failed, retrying without max_score:",
-              questionsError.message,
-            );
-            const fallbackRows = questionRows.map(
-              ({ max_score, ...rest }) => rest,
-            );
-            const { data: retryData, error: retryError } = await supabase
-              .from("quiz_questions")
-              .insert(fallbackRows)
-              .select("id, order_num");
-
-            if (retryError) {
-              console.error("[quiz/generate] Retry insert also failed:", {
-                userId: user.id,
-                quizId,
-                errorCode: retryError.code,
-                errorMessage: retryError.message,
-              });
-            } else {
-              insertedQuestions = retryData;
-            }
-          } else {
-            insertedQuestions = firstAttempt;
-          }
-
-          if (insertedQuestions) {
-            persistenceStatus = "saved";
-            // Attach DB IDs to the questions array by matching order
-            const idByOrder = new Map(
-              insertedQuestions.map((q) => [q.order_num, q.id]),
-            );
-            validNormalized.forEach((q, idx) => {
-              (q as Record<string, unknown>).id = idByOrder.get(idx + 1);
-            });
-          }
-        }
-      } catch (err) {
-        // Persistence failure should not break quiz generation
-        console.error("[quiz/generate] DB persistence failed:", {
-          userId: user.id,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-
-    return NextResponse.json({
-      questions: validNormalized,
-      quizId,
-      persistenceStatus,
+    // Privileged writes are bound to the authenticated user's metered reservation.
+    const resolvedSubjectId = await resolveSubjectId(subjectId);
+    const { error: quizError } = await service.from("quizzes").insert({
+      id: quizId,
+      user_id: user.id,
+      subject_id: resolvedSubjectId,
+      chapter: chapter || null,
+      question_count: validNormalized.length,
+      status: "pending",
     });
+    if (quizError) throw new Error("Failed to persist generated quiz");
+    const questionRows = validNormalized.map((q, idx) => ({
+      id: randomUUID(),
+      quiz_id: quizId,
+      question_text: q.question,
+      question_type: q.type,
+      options: q.options,
+      correct_answer: q.correctAnswer,
+      explanation: q.explanation || null,
+      max_score: DEFAULT_MAX_SCORE[q.type],
+      order_num: idx + 1,
+    }));
+    const { error: questionsError } = await service.from("quiz_questions").insert(questionRows);
+    if (questionsError) {
+      await service.from("quizzes").delete().eq("id", quizId).eq("user_id", user.id);
+      throw new Error("Failed to persist generated questions");
+    }
+    validNormalized.forEach((q, idx) => { q.id = questionRows[idx].id; });
+    return NextResponse.json({ questions: validNormalized, quizId, persistenceStatus: "saved" });
   } catch (error) {
     console.error("Quiz generation error:", error);
     return NextResponse.json(
       { error: "Failed to generate quiz" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }
