@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { MessageCircle, ClipboardList, BookOpen } from "lucide-react";
 import type { UsageFeature } from "@/lib/usage";
+import { useProfile } from "@/contexts/UserProfileContext";
 
 interface UsageSummaryItem {
   feature: UsageFeature;
@@ -26,10 +27,12 @@ const FEATURE_META: Record<
 };
 
 export default function UsageCredits({ filter }: UsageCreditsProps) {
+  const { isAdminPreview } = useProfile();
   const [usage, setUsage] = useState<UsageSummaryItem[] | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (isAdminPreview) return;
     let cancelled = false;
 
     async function fetchUsage() {
@@ -47,23 +50,24 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdminPreview]);
 
   // Error state: silently hide
-  if (error) return null;
+  if (error || isAdminPreview) return null;
 
   // Loading state
   if (!usage) {
     return (
       <div className="flex gap-3">
-        {(filter ? [filter] : (["chat", "quiz", "guide"] as UsageFeature[])).map(
-          (f) => (
-            <div
-              key={f}
-              className="h-10 flex-1 rounded-xl bg-bg-raised animate-pulse"
-            />
-          )
-        )}
+        {(filter
+          ? [filter]
+          : (["chat", "quiz", "guide"] as UsageFeature[])
+        ).map((f) => (
+          <div
+            key={f}
+            className="h-10 flex-1 rounded-xl bg-bg-raised animate-pulse"
+          />
+        ))}
       </div>
     );
   }
@@ -90,7 +94,14 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
             style={{ width: `${percent}%` }}
           />
         </div>
-        {isExhausted && <Link href="/billing" className="shrink-0 rounded-lg text-xs text-primary-400 underline focus-visible:ring-2 focus-visible:ring-primary-500">دفعة مميز</Link>}
+        {isExhausted && (
+          <Link
+            href="/billing"
+            className="shrink-0 rounded-lg text-xs text-primary-400 underline focus-visible:ring-2 focus-visible:ring-primary-500"
+          >
+            دفعة مميز
+          </Link>
+        )}
       </div>
     );
   }

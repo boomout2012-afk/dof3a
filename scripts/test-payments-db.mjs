@@ -6,6 +6,7 @@ import { Client } from 'pg';
 import { readFile } from 'node:fs/promises';
 import { runPaymentDatabaseTests } from './test-payments-db-cases.mjs';
 import { runUsageConcurrencyTests } from './test-usage-grading-db-cases.mjs';
+import { runAdminTests } from './test-admin-db.mjs';
 
 const connectionString = process.env.PAYMENT_TEST_DATABASE_URL || 'postgresql://postgres@127.0.0.1:55439/postgres';
 const parsed = new URL(connectionString);
@@ -67,6 +68,7 @@ try {
   await db.query(await readFile(new URL('../supabase/tests/usage-grading.sql', import.meta.url), 'utf8'));
   await runUsageConcurrencyTests(parsed.href);
   console.log('Migration 003 and usage/grading database assertions passed.');
+  await runAdminTests(db);
   passed = true;
 } finally {
   await db?.end();

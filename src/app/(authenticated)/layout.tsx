@@ -50,7 +50,7 @@ export default function AuthenticatedLayout({
 function StudyLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { loading, profile } = useProfile();
+  const { loading, profile, isAdminPreview } = useProfile();
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -98,6 +98,7 @@ function StudyLayout({ children }: { children: React.ReactNode }) {
         انتقل إلى المحتوى
       </a>
       <header className="app-topbar">
+        {isAdminPreview && <Link href="/admin" className="text-sm font-bold text-primary-400">معاينة الطالب · العودة للإدارة</Link>}
         <div className="flex items-center gap-3">
           <Brand href="/dashboard" />
           <span className="app-topbar-caption">مساحة صغيرة، لطموح كبير.</span>

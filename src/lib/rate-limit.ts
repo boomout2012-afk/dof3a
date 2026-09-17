@@ -15,6 +15,7 @@ export interface RateLimitConfig {
 
 interface WindowEntry {
   timestamps: number[];
+  windowMs: number;
 }
 
 const store = new Map<string, WindowEntry>();
@@ -23,12 +24,12 @@ const store = new Map<string, WindowEntry>();
 const CLEANUP_INTERVAL = 60_000;
 let lastCleanup = Date.now();
 
-function cleanup(windowMs: number): void {
+function cleanup(): void {
   const now = Date.now();
   if (now - lastCleanup < CLEANUP_INTERVAL) return;
   lastCleanup = now;
-  const cutoff = now - windowMs;
   store.forEach((entry, key) => {
+    const cutoff = now - entry.windowMs;
     entry.timestamps = entry.timestamps.filter((t: number) => t > cutoff);
     if (entry.timestamps.length === 0) store.delete(key);
   });
@@ -44,13 +45,13 @@ export function rateLimit(
   config: RateLimitConfig
 ): { limited: false } | { limited: true; retryAfter: number } {
   const now = Date.now();
-  cleanup(config.windowMs);
+  cleanup();
 
   const cutoff = now - config.windowMs;
   let entry = store.get(ip);
 
   if (!entry) {
-    entry = { timestamps: [] };
+    entry = { timestamps: [], windowMs: config.windowMs };
     store.set(ip, entry);
   }
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import AuthShell from "@/components/AuthShell";
-import { getPaymentLoginDestination } from "@/lib/payments/admin-navigation";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -31,7 +31,11 @@ export default function LoginPage() {
     }
     const params = new URLSearchParams(window.location.search);
     router.push(
-      getPaymentLoginDestination(params.get("next"), params.get("section")),
+      "/auth/resolve?" +
+        new URLSearchParams({
+          next: params.get("next") || "",
+          section: params.get("section") || "",
+        }).toString(),
     );
   }
 

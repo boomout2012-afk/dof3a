@@ -24,6 +24,7 @@ export interface UserProfile {
 }
 
 interface UserProfileContextValue {
+  isAdminPreview: boolean;
   profile: UserProfile | null;
   subjects: Subject[];
   loading: boolean;
@@ -35,6 +36,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isAdminPreview, setIsAdminPreview] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -56,10 +58,35 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
           return;
         }
 
+        const response = await fetch("/api/admin/session", {
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("تعذّر التحقق من الحساب");
+        const identity = await response.json();
+        if (identity.role) {
+          if (
+            new URLSearchParams(window.location.search).get("preview") !==
+            "student"
+          ) {
+            redirecting = true;
+            router.replace("/admin");
+            return;
+          }
+          setIsAdminPreview(true);
+          setProfile({
+            id: user.id,
+            fullName: user.user_metadata?.full_name || "معاينة الطالب",
+            academicPath: "sciences",
+            selectedSubjects: [],
+            languagePreference: "ar",
+          });
+          setSubjects(getSubjectsForPath("sciences"));
+          return;
+        }
         const { data, error } = await supabase
           .from("profiles")
           .select(
-            "id, full_name, academic_path, selected_subjects, language_preference"
+            "id, full_name, academic_path, selected_subjects, language_preference",
           )
           .eq("id", user.id)
           .single();
@@ -67,7 +94,10 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
 
         if (error || !data) {
-          console.error("[UserProfile] Failed to fetch profile:", error?.message);
+          console.error(
+            "[UserProfile] Failed to fetch profile:",
+            error?.message,
+          );
           setLoading(false);
           return;
         }
@@ -108,7 +138,9 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   }, [router]);
 
   return (
-    <UserProfileContext.Provider value={{ profile, subjects, loading }}>
+    <UserProfileContext.Provider
+      value={{ profile, subjects, loading, isAdminPreview }}
+    >
       {children}
     </UserProfileContext.Provider>
   );

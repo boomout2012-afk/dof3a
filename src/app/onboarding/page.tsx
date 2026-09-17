@@ -30,6 +30,13 @@ export default function OnboardingPage() {
 
     async function checkOnboardingStatus() {
       try {
+        const identity = await fetch("/api/admin/session").then((r) =>
+          r.ok ? r.json() : null,
+        );
+        if (identity?.role) {
+          router.replace("/admin");
+          return;
+        }
         const {
           data: { user },
         } = await supabase.auth.getUser();

@@ -1,4 +1,4 @@
-export type AdminPaymentSection = "orders" | "statements" | "settings" | "audit";
+export type AdminPaymentSection = "orders" | "statements" | "settings" | "audit" | "plans" | "banks";
 
 export function getAdminPaymentSection(value?: string | null): AdminPaymentSection {
   return value === "statements" || value === "settings" || value === "audit" ? value : "orders";

@@ -1,11 +1,31 @@
 import type { Metadata } from "next";
-import { AdminShell } from "@/components/payments/AdminShell";
+import { AdminFrame } from "@/components/admin/AdminFrame";
+import { adminSession } from "@/lib/admin/server";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 export const metadata: Metadata = {
   title: "إدارة المدفوعات | دفعة",
   robots: { index: false, follow: false },
 };
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  return <AdminShell>{children}</AdminShell>;
+export default async function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await adminSession();
+  if (!session) redirect("/auth/login?next=/admin");
+  if (!session.role) redirect("/dashboard");
+  return (
+    <Suspense>
+      <AdminFrame
+        role={session.role}
+        email={session.user.email || ""}
+        name={session.user.user_metadata?.full_name || ""}
+      >
+        {children}
+      </AdminFrame>
+    </Suspense>
+  );
 }
