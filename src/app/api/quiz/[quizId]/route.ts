@@ -38,14 +38,29 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
-  // Fetch questions
-  const { data: questions, error: questionsError } = await supabase
-    .from("quiz_questions")
-    .select(
-      "id, question_text, question_type, options, correct_answer, user_answer, explanation, max_score, earned_score, grading_feedback, order_num",
-    )
-    .eq("quiz_id", quizId)
-    .order("order_num", { ascending: true });
+  const questionFields =
+    "id, question_text, question_type, options, correct_answer, user_answer, explanation, max_score, grading_feedback, order_num";
+  const readQuestions = (fields: string) =>
+    supabase
+      .from("quiz_questions")
+      .select(fields)
+      .eq("quiz_id", quizId)
+      .order("order_num", { ascending: true });
+
+  let { data: questions, error: questionsError } = await readQuestions(
+    `${questionFields}, earned_score`,
+  );
+  // Migration 003 adds earned_score. Previously completed exams still have
+  // answers and grading feedback, which the results view can already display.
+  // Retry only this known schema mismatch; never mask other database failures.
+  if (
+    questionsError?.code === "42703" &&
+    questionsError.message.includes("quiz_questions.earned_score")
+  ) {
+    const legacy = await readQuestions(questionFields);
+    questions = legacy.data;
+    questionsError = legacy.error;
+  }
 
   if (questionsError) {
     console.error(
@@ -58,8 +73,8 @@ export async function GET(
     );
   }
 
-  return NextResponse.json({
-    quiz,
-    questions: questions ?? [],
-  });
+  return NextResponse.json(
+    { quiz, questions: questions ?? [] },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
