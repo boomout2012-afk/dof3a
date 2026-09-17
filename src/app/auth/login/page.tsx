@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { getPaymentLoginDestination } from "@/lib/payments/admin-navigation";
 import { GraduationCap, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
@@ -20,9 +21,8 @@ export default function LoginPage() {
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) { setError("البريد الإلكتروني أو كلمة المرور غير صحيحة"); setLoading(false); return; }
-    // Only this fixed internal destination can bypass the student landing page.
-    const returnToAdmin = new URLSearchParams(window.location.search).get("next") === "/admin/payments";
-    router.push(returnToAdmin ? "/admin/payments" : "/dashboard");
+    const params = new URLSearchParams(window.location.search);
+    router.push(getPaymentLoginDestination(params.get("next"), params.get("section")));
   }
 
   return (

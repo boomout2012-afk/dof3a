@@ -75,6 +75,10 @@ None yet.
 
 ## Session Continuity
 
+Quick task `260917-m1y`: dedicated payment administration layout and linkable
+settings, retaining the existing login and admin permissions. See
+`quick/260917-m1y-separate-payment-administration-from-the/` for scope and checks.
+
 Quick task `260917-jlr`: receipt payments, statement reconciliation and paid usage
 implemented on `feature/receipt-payments`. See
 `quick/260917-jlr-implement-approved-receipt-payments-and-/` for implementation,

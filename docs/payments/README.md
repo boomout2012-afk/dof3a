@@ -1,6 +1,10 @@
 # Receipt payments
 
 Students use `/billing`; authorized payment administrators use `/admin/payments`.
+Administration has its own layout, separate from the student sidebar and subject
+onboarding, while using the existing Dof3a login and payment-admin permissions.
+Open `/admin/payments?section=settings` directly for the plan and bank accounts.
+Section links preserve the selected view through login, refresh and browser history.
 The monthly plan lasts 30 days. Accepted receipts grant premium immediately, with
 the purchase marked as awaiting bank-statement reconciliation. A flag never
 automatically revokes access. Revocation and restoration require an administrator

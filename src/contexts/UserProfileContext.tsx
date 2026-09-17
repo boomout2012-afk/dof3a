@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   getSubjectsForPath,
@@ -36,7 +36,6 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
-  const isPaymentAdminPage = usePathname() === "/admin/payments";
 
   useEffect(() => {
     let cancelled = false;
@@ -75,9 +74,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
         const selectedSubjects: string[] = data.selected_subjects ?? [];
 
-        // Payment administration does not require a student curriculum. The
-        // payment API independently enforces authentication and admin membership.
-        if (selectedSubjects.length === 0 && !isPaymentAdminPage) {
+        if (selectedSubjects.length === 0) {
           redirecting = true;
           router.push("/onboarding");
           // Keep loading true so children don't flash unfiltered content
@@ -108,13 +105,10 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-    // Recheck when crossing the admin/student boundary within the shared layout.
-  }, [isPaymentAdminPage, router]);
-
-  const awaitingStudentOnboarding = !isPaymentAdminPage && profile?.selectedSubjects.length === 0;
+  }, [router]);
 
   return (
-    <UserProfileContext.Provider value={{ profile, subjects, loading: loading || awaitingStudentOnboarding }}>
+    <UserProfileContext.Provider value={{ profile, subjects, loading }}>
       {children}
     </UserProfileContext.Provider>
   );

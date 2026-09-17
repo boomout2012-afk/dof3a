@@ -46,9 +46,17 @@ const errors = [];
 const notices = [];
 let storageUploads = 0;
 let selectedSubjects = ['math'];
+let profileAvailable = true;
+let profileReads = 0;
+let adminForbidden = false;
+const forbiddenMessage = 'هذه الصفحة متاحة لمسؤولي المدفوعات فقط.';
+const expectedForbiddenReports = [];
 let nextOutput = '';
 let nextProcess;
 let browser;
+let page;
+const navigationEvents = [];
+const logoutScopes = [];
 
 const stub = createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Origin', origin);
@@ -59,7 +67,10 @@ const stub = createServer(async (request, response) => {
   const url = new URL(request.url, supabaseOrigin);
   if (url.pathname === '/auth/v1/user') { response.end(JSON.stringify(user)); return; }
   if (url.pathname === '/auth/v1/token') { response.end(JSON.stringify(session)); return; }
+  if (url.pathname === '/auth/v1/logout') { logoutScopes.push(url.searchParams.get('scope')); response.end('{}'); return; }
   if (url.pathname === '/rest/v1/profiles') {
+    profileReads++;
+    if (!profileAvailable) { response.writeHead(404); response.end(JSON.stringify({ message: 'No synthetic student profile exists' })); return; }
     response.end(JSON.stringify({ id: ids.user, full_name: 'طالب تجريبي', academic_path: 'scientific_biology', selected_subjects: selectedSubjects, language_preference: 'ar' })); return;
   }
   if (url.pathname.startsWith('/storage/v1/object/upload/sign/')) {
@@ -93,7 +104,7 @@ const adminPage = url => {
   return { ...adminSummary, orders: orders.rows, statements: statements.rows, transactions: transactions.rows, audit: audit.rows,
     pagination: { orders: orders.metadata, statements: statements.metadata, transactions: transactions.metadata, audit: audit.metadata } };
 };
-const screenshot = (page, name) => page.screenshot({ path: fileURLToPath(new URL(name, artifactDir)), fullPage: false });
+const screenshot = (page, name) => page.screenshot({ path: fileURLToPath(new URL(name, artifactDir)), fullPage: false, animations: 'disabled' });
 const checkWidth = async (page, label) => {
   const dimensions = await page.evaluate(() => ({ viewport: innerWidth, body: document.body.scrollWidth,
     main: [...document.querySelectorAll('main')].map(el => ({ width: el.clientWidth, scroll: el.scrollWidth })) }));
@@ -132,6 +143,7 @@ try {
     return respond(route, { error: `Unmocked payment action ${body.action}` }, 400);
   });
   await context.route(/\/api\/admin\/payments(?:\?.*)?$/, async route => {
+    if (adminForbidden) return respond(route, { error: 'forbidden', message: forbiddenMessage }, 403);
     if (route.request().method() === 'GET') return respond(route, adminPage(route.request().url()));
     const body = route.request().postDataJSON(); recorded.push(body);
     if (body.action === 'review') {
@@ -144,13 +156,19 @@ try {
     }
     return respond(route, { error: `Unmocked admin action ${body.action}` }, 400);
   });
-  const page = await context.newPage();
+  page = await context.newPage();
+  page.on('requestfailed', request => navigationEvents.push({ kind: 'failed', url: request.url(), error: request.failure()?.errorText }));
+  page.on('request', request => {
+    if (/\/(?:dashboard|onboarding|auth\/login)(?:\?|$)/.test(request.url())) navigationEvents.push({ kind: 'request', url: request.url(), method: request.method() });
+  });
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigationEvents.push({ kind: 'navigation', url: frame.url() }); });
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
     if (message.type() !== 'error') return;
     const value = message.text();
     // This origin deliberately differs from the production-only report-only CSP.
-    if (/Content Security Policy|report-only|violates.*directive/i.test(value)) notices.push(value);
+    if (adminForbidden && /Failed to load resource.*403/.test(value)) expectedForbiddenReports.push(value);
+    else if (/Content Security Policy|report-only|violates.*directive/i.test(value)) notices.push(value);
     else errors.push(value);
   });
   await page.goto(`${origin}/billing`);
@@ -178,8 +196,34 @@ try {
   await expect(page.getByRole('button', { name: 'بدء الاشتراك', exact: true })).toHaveCount(0);
 
   await page.setViewportSize({ width: 1280, height: 1000 });
+  const studentProfileReads = profileReads;
   await page.goto(`${origin}/admin/payments`);
   await expect(page.getByRole('heading', { name: 'إدارة المدفوعات', exact: true })).toBeVisible({ timeout: 60000 });
+  assert.equal(profileReads, studentProfileReads, 'admin shell never requests a student profile');
+  await expect(page.getByText('إدارة دفعة', { exact: true })).toBeVisible();
+  await expect(page.locator('a[href="/chat"],a[href="/quiz"],a[href="/guides"],a[href="/exams"],a[href="/progress"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'العودة إلى الموقع', exact: true })).toHaveAttribute('href', '/dashboard');
+  const adminSections = page.getByRole('navigation', { name: 'أقسام إدارة المدفوعات', exact: true });
+  await adminSections.getByRole('link', { name: 'الخطة والحسابات', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/payments\?section=settings$/);
+  await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toBeVisible();
+  await expect(adminSections.getByRole('link', { name: 'الخطة والحسابات', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/payments\?section=settings$/);
+  await page.goBack();
+  await expect(page).toHaveURL(url => url.pathname === '/admin/payments' && (!url.searchParams.has('section') || url.searchParams.get('section') === 'orders'));
+  await expect(page.getByRole('heading', { name: 'طلبات الدفع', exact: true })).toBeVisible();
+  await page.goto(`${origin}/admin/payments?section=settings`);
+  await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toBeVisible();
+  await checkWidth(page, 'admin settings desktop');
+  await screenshot(page, 'admin-settings-desktop.png');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await checkWidth(page, 'admin settings mobile');
+  await screenshot(page, 'admin-settings-mobile.png');
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await adminSections.getByRole('link', { name: 'طلبات الدفع', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'طلبات الدفع', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'التالي', exact: true }).click();
   await expect(page.getByText('26–26 من 26 · صفحة 2', { exact: true })).toBeVisible();
   await expect(page.getByText(fixtureId(25), { exact: true })).toBeVisible();
@@ -204,11 +248,11 @@ try {
   await expect(dialog).toHaveCount(0);
   assert.equal(recorded.filter(item => item.action === 'review').length, 1);
   assert.equal(recorded.find(item => item.action === 'review').fields.amount_minor, 100000);
-  await page.getByRole('button', { name: 'سجل التدقيق', exact: true }).click();
+  await adminSections.getByRole('link', { name: 'سجل التدقيق', exact: true }).click();
   await page.getByRole('button', { name: 'التالي', exact: true }).click();
   await expect(page.getByText('fixture_audit_26', { exact: true })).toBeVisible();
   await expect(page.getByText('26–26 من 26 · صفحة 2', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'كشوف الحساب', exact: true }).click();
+  await adminSections.getByRole('link', { name: 'كشوف الحساب', exact: true }).click();
   await page.getByRole('navigation', { name: 'صفحات السجلات', exact: true }).nth(0).getByRole('button', { name: 'التالي', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'صفحات السجلات', exact: true }).nth(0)).toContainText('26–26 من 26 · صفحة 2');
   await page.getByLabel('حالة الكشف', { exact: true }).selectOption('preview');
@@ -242,23 +286,54 @@ try {
   await confirmButton.click();
   await expect(page.getByRole('heading', { name: 'مراجعة كشف الحساب قبل اعتماده' })).toHaveCount(0);
   assert.equal(recorded.filter(item => item.action === 'confirm_statement').length, 1);
-  // A payment administrator can be new to the student onboarding flow.
+  // The standalone admin area does not depend on a student profile at all.
   selectedSubjects = [];
+  profileAvailable = false;
+  const beforeFreshAdmin = profileReads;
   await page.goto(`${origin}/admin/payments`);
   await expect(page.getByRole('heading', { name: 'إدارة المدفوعات', exact: true })).toBeVisible({ timeout: 60000 });
   await expect(page).toHaveURL(`${origin}/admin/payments`);
+  assert.equal(profileReads, beforeFreshAdmin, 'fresh administrator needs no student profile or subject selection');
+  await expect(page.locator('a[href="/chat"],a[href="/quiz"],a[href="/guides"],a[href="/exams"],a[href="/progress"]')).toHaveCount(0);
   await screenshot(page, 'admin-without-student-onboarding.png');
-  await page.getByRole('link', { name: 'الرئيسية', exact: true }).click();
-  await expect(page).toHaveURL(`${origin}/onboarding`, { timeout: 30000 });
+  profileAvailable = true;
+  await page.getByRole('link', { name: 'العودة إلى الموقع', exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/onboarding`, { timeout: 60000 });
   await screenshot(page, 'fresh-admin-student-onboarding.png');
+  adminForbidden = true;
+  const beforeForbiddenAdmin = profileReads;
+  await page.goto(`${origin}/admin/payments?section=settings`);
+  await expect(page.getByText(forbiddenMessage, { exact: true })).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole('button', { name: 'إعادة المحاولة', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'حفظ الخطة', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('السعر بالجنيه السوداني', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toHaveCount(0);
+  assert.equal(profileReads, beforeForbiddenAdmin, 'authorization failure does not enter student onboarding');
+  await screenshot(page, 'admin-forbidden.png');
+  adminForbidden = false;
+  await page.goto(`${origin}/admin/payments?section=settings`);
+  await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'تسجيل الخروج', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/auth/login' && url.searchParams.get('next') === '/admin/payments', { timeout: 60000 });
+  await expect(page.getByRole('heading', { name: 'تسجيل الدخول', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toHaveCount(0);
+  assert.deepEqual(logoutScopes, ['local'], 'admin signs out only the current session');
+  await screenshot(page, 'admin-signed-out.png');
   assert.deepEqual(errors, [], `Application/browser console errors: ${errors.join('\n')}`);
   assert(queries.some(query => query.orderPage === '2'), 'order pagination issues a server query');
   assert(queries.some(query => query.statementPage === '2'), 'statement pagination issues a server query');
   assert(queries.some(query => query.transactionPage === '2'), 'transaction pagination issues a server query');
   assert(queries.some(query => query.auditPage === '2'), 'audit pagination issues a server query');
-  await writeFile(new URL('report.json', artifactDir), JSON.stringify({ passed: true, recordedActions: recorded.map(item => item.action), adminQueries: queries, storageUploads, errors, expectedLocalCspReports: notices.length,
-    checks: ['billing-enabled', 'billing-disabled', 'receipt-consent-required', 'receipt-upload-and-activation', 'admin-reason-required', 'admin-reviewed-fields', 'orders-server-pagination-search-filter', 'statement-server-pagination-filter', 'transactions-server-pagination-search-filter', 'audit-server-pagination', 'unknown-statement-blocked', 'row-edit-resets-confirmation', 'statement-confirmation', 'responsive-320-1280', 'fresh-admin-access-without-student-onboarding', 'fresh-admin-student-navigation-requires-onboarding'] }, null, 2));
-  console.log('Payment UI smoke passed: checkout, upload, admin review, pagination/search/filter, statement safeguards, responsive layouts, fresh-admin onboarding boundaries; no application console errors.');
+  await writeFile(new URL('report.json', artifactDir), JSON.stringify({ passed: true, recordedActions: recorded.map(item => item.action), adminQueries: queries, storageUploads, errors, navigationEvents, logoutScopes, expectedLocalCspReports: notices.length, expectedForbiddenReports: expectedForbiddenReports.length,
+    checks: ['billing-enabled', 'billing-disabled', 'receipt-consent-required', 'receipt-upload-and-activation', 'admin-reason-required', 'admin-reviewed-fields', 'orders-server-pagination-search-filter', 'statement-server-pagination-filter', 'transactions-server-pagination-search-filter', 'audit-server-pagination', 'unknown-statement-blocked', 'row-edit-resets-confirmation', 'statement-confirmation', 'responsive-320-1280', 'standalone-admin-without-student-navigation', 'admin-settings-deep-link-reload-and-back', 'fresh-admin-access-without-student-profile', 'fresh-admin-student-navigation-requires-onboarding', 'forbidden-admin-hides-payment-settings', 'admin-local-logout-returns-shared-login'] }, null, 2));
+  console.log('Payment UI smoke passed: checkout, payment admin flows, pagination, standalone shell, settings URL/reload/back, fresh-admin onboarding, forbidden access and local logout; no unexpected console errors.');
+} catch (error) {
+  await writeFile(new URL('report.json', artifactDir), JSON.stringify({ passed: false, error: error.message, currentUrl: page?.url(), profileReads, errors, navigationEvents, logoutScopes }, null, 2));
+  if (page && !page.isClosed()) {
+    await screenshot(page, 'failure.png');
+    await writeFile(new URL('failure.html', artifactDir), await page.content());
+  }
+  throw error;
 } finally {
   await writeFile(new URL('next.log', artifactDir), nextOutput);
   await browser?.close();

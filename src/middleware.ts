@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
+import { getAdminPaymentSection, getPaymentLoginDestination } from "@/lib/payments/admin-navigation";
 
 export async function middleware(request: NextRequest) {
   // --- IP Rate Limiting (API-04) ---
@@ -85,8 +86,10 @@ export async function middleware(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
     url.searchParams.delete("next");
+    url.searchParams.delete("section");
     if (request.nextUrl.pathname === "/admin/payments") {
       url.searchParams.set("next", "/admin/payments");
+      url.searchParams.set("section", getAdminPaymentSection(request.nextUrl.searchParams.get("section")));
     }
     return NextResponse.redirect(url);
   }
@@ -98,12 +101,11 @@ export async function middleware(request: NextRequest) {
   );
 
   if (isAuthPage && user) {
-    const url = request.nextUrl.clone();
-    url.pathname = request.nextUrl.pathname === "/auth/login" && request.nextUrl.searchParams.get("next") === "/admin/payments"
-      ? "/admin/payments"
-      : "/dashboard";
-    url.searchParams.delete("next");
-    return NextResponse.redirect(url);
+    const destination = getPaymentLoginDestination(
+      request.nextUrl.pathname === "/auth/login" ? request.nextUrl.searchParams.get("next") : null,
+      request.nextUrl.searchParams.get("section")
+    );
+    return NextResponse.redirect(new URL(destination, request.url));
   }
 
   return supabaseResponse;
