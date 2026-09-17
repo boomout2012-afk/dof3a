@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   getSubjectsForPath,
@@ -36,16 +36,20 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
-  const supabase = createClient();
+  const isPaymentAdminPage = usePathname() === "/admin/payments";
 
   useEffect(() => {
     let cancelled = false;
+    let redirecting = false;
+    const supabase = createClient();
+    setLoading(true);
 
     async function fetchProfile() {
       try {
         const {
           data: { user },
         } = await supabase.auth.getUser();
+        if (cancelled) return;
 
         if (!user) {
           // Not authenticated — let Supabase auth middleware handle redirect
@@ -71,8 +75,10 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
         const selectedSubjects: string[] = data.selected_subjects ?? [];
 
-        // Guard: incomplete onboarding → redirect to /onboarding
-        if (selectedSubjects.length === 0) {
+        // Payment administration does not require a student curriculum. The
+        // payment API independently enforces authentication and admin membership.
+        if (selectedSubjects.length === 0 && !isPaymentAdminPage) {
+          redirecting = true;
           router.push("/onboarding");
           // Keep loading true so children don't flash unfiltered content
           return;
@@ -88,11 +94,11 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
         };
 
         setProfile(userProfile);
-        setSubjects(getSubjectsForPath(academicPath));
+        setSubjects(selectedSubjects.length ? getSubjectsForPath(academicPath) : []);
       } catch (err) {
         console.error("[UserProfile] Unexpected error:", err);
       } finally {
-        if (!cancelled) {
+        if (!cancelled && !redirecting) {
           setLoading(false);
         }
       }
@@ -102,13 +108,13 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-    // Fetch once on mount — onboarding redirect causes full layout remount (K007)
-    // so the dep array is empty by design
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // Recheck when crossing the admin/student boundary within the shared layout.
+  }, [isPaymentAdminPage, router]);
+
+  const awaitingStudentOnboarding = !isPaymentAdminPage && profile?.selectedSubjects.length === 0;
 
   return (
-    <UserProfileContext.Provider value={{ profile, subjects, loading }}>
+    <UserProfileContext.Provider value={{ profile, subjects, loading: loading || awaitingStudentOnboarding }}>
       {children}
     </UserProfileContext.Provider>
   );

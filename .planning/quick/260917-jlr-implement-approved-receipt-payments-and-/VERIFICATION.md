@@ -38,6 +38,10 @@ documented npm commands. Existing Browserslist data is outdated. Dependency audi
 has 21 preexisting entries (2 critical/13 high/4 moderate/2 low); no newly introduced
 dependency advisory remains after the scoped UUID override.
 
-Deployment and bank activation are separate gates: production Supabase mutations,
-actual signed Storage transfers, live paid Gemini extraction and paired bank
-statement validation have not been performed. All bank adapters default disabled.
+Additive migration 002 was applied to Supabase as `20260917130248`, then the
+owner-requested 49,999 SDG price and payment administrator were provisioned and
+read back. Actual Supabase password sign-in succeeded. Checkout and all banks
+remain disabled. Migration 003, actual signed Storage transfer verification, live
+paid Gemini extraction and paired bank statement validation remain release gates.
+The initial Git-triggered preview failed at prerender because Vercel Preview
+lacked the public Supabase URL/key; the local production build passed.

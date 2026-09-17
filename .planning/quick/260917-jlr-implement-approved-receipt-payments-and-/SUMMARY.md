@@ -19,12 +19,18 @@ another quiz or permit modified answers. Free allowances remain available.
 
 See `DATABASE.md` for transactional contracts, `REVIEW.md` for corrected findings,
 `VERIFICATION.md` for evidence, and `docs/payments/README.md` for deployment and
-daily operation. Supabase production was inspected read-only during development;
-no live migration, account configuration or administrator grant was applied.
+daily operation. After the owner supplied the price and requested administrator
+creation, additive migration 002 was applied to Supabase as `20260917130248`.
+The monthly price was set to 49,999 SDG with checkout disabled, and the requested
+administrator was created through Supabase Auth and assigned the payment-admin
+role. Password sign-in was verified. Migration 003 remains pending coordinated
+application promotion; existing study functionality has not been switched over.
 
-Launch configuration still requires the intended administrator identity, price,
-premium limits, actual owned receiving accounts, a paid Gemini project and paired
-bank statements. Existing unrelated dependency advisories are recorded in review.
+Launch configuration still requires premium limit confirmation, actual owned
+receiving accounts, a paid Gemini project and paired bank statements. Existing
+unrelated dependency advisories are recorded in review. The Git-triggered Vercel
+preview initially failed because its Preview environment lacked both public
+Supabase variables; this was unrelated to local compilation or payment logic.
 
 Preserved the user's existing partnership memo edit and deletion of
 `.gsd/KNOWLEDGE.md`; neither belongs to this change.
