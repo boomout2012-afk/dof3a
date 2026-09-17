@@ -47,4 +47,15 @@ bytes, public retrieval was denied (400), and the test object was removed. Check
 and all banks remain disabled. Migration 003, live paid Gemini extraction and
 paired bank statement validation remain release gates.
 The initial Git-triggered preview failed at prerender because Vercel Preview
-lacked the public Supabase URL/key; the local production build passed.
+lacked the public Supabase URL/key. After the owner completed Vercel CLI login,
+the branch-scoped Preview variables were configured, including a sensitive
+server-only service-role key; receipt extraction remains disabled.
+
+Deployment `dpl_HTTdVmJGKH9DgTakirRYRykni2Ua` at application commit `a22538d`
+built successfully. Real Chrome against the hosted deployment and real Supabase
+verified the exact admin return destination after login, administration GET 200,
+configured price 4,999,900 minor units, disabled checkout/three disabled banks,
+same-origin invalid POST 400, and signed-out administration GET 401. No browser
+errors occurred. Screenshots/report are in ignored `.artifacts/payments-live/`.
+Vercel preview protection stayed enabled; the authenticated CLI's automation
+cookie was used for testing. No production application promotion was performed.

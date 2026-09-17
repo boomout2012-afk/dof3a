@@ -30,7 +30,10 @@ Launch configuration still requires premium limit confirmation, actual owned
 receiving accounts, a paid Gemini project and paired bank statements. Existing
 unrelated dependency advisories are recorded in review. The Git-triggered Vercel
 preview initially failed because its Preview environment lacked both public
-Supabase variables; this was unrelated to local compilation or payment logic.
+Supabase variables. Branch-specific Preview variables are now configured, and
+deployment `dpl_HTTdVmJGKH9DgTakirRYRykni2Ua` passed the live admin/login check.
+The review is published as GitHub PR #1. Production application promotion and
+migration 003 remain pending the coordinated release.
 
 Preserved the user's existing partnership memo edit and deletion of
 `.gsd/KNOWLEDGE.md`; neither belongs to this change.
