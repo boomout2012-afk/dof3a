@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { ragChatStream } from "@/lib/rag/chain";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { chatRequestSchema } from "@/lib/validations/chat";
-import { checkUsage } from "@/lib/usage";
+import { checkUsage, usageUnavailableResponse } from "@/lib/usage";
 
 export const maxDuration = 60;
 import { resolveSubjectId } from "@/lib/subjects";
@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
 
   // --- Usage limit check (USG-04) ---
   const usage = await checkUsage(supabase, user.id, "chat");
+  if (usage.unavailable) return usageUnavailableResponse();
   if (!usage.allowed) {
     return new Response(
       JSON.stringify({

@@ -79,6 +79,7 @@ export default function QuizPage() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submissionLocked, setSubmissionLocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [expandedExplanation, setExpandedExplanation] = useState<number | null>(null);
   const [score, setScore] = useState<{ earned: number; total: number; percent: number } | null>(null);
@@ -104,6 +105,7 @@ export default function QuizPage() {
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
+    setSubmissionLocked(false);
     setScore(null);
     setQuizId(null);
     setResultQuestions([]);
@@ -142,7 +144,7 @@ export default function QuizPage() {
   /* ---------- select/change answer ---------- */
 
   function handleAnswerChange(questionIndex: number, value: string) {
-    if (submitted || submitting) return;
+    if (submitted || submitting || submissionLocked) return;
     setAnswers((prev) => ({ ...prev, [questionIndex]: value }));
   }
 
@@ -150,84 +152,34 @@ export default function QuizPage() {
 
   async function submitQuiz() {
     if (submitting) return;
+    if (!quizId) {
+      setError("???? ??? ????????. ???? ???????? ?????? ????????.");
+      return;
+    }
     setSubmitting(true);
-
-    // If we have a quizId (authenticated + DB persisted), submit via API
-    if (quizId) {
-      try {
-        const answerEntries = questions.map((q, idx) => ({
-          questionId: q.id!,
-          answer: answers[idx] || "",
-        }));
-
-        const res = await fetch("/api/quiz/submit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quizId, answers: answerEntries }),
-        });
-
-        if (!res.ok) throw new Error("submit failed");
-        const data = await res.json();
-
-        // The submit endpoint returns per-question scoring
-        setResultQuestions(data.questions || []);
-
-        // Use weighted score from server
-        const totalEarned = (data.questions || []).reduce(
-          (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
-          0
-        );
-        const totalPossible = (data.questions || []).reduce(
-          (sum: number, q: QuestionResultData) => sum + (q.maxScore ?? q.max_score ?? 1),
-          0
-        );
-
-        setScore({
-          earned: totalEarned,
-          total: totalPossible,
-          percent: data.score,
-        });
-        setSubmitted(true);
-        fireConfettiBurst();
-      } catch {
-        // Fallback to client-side scoring on submit failure
-        clientSideScore();
+    setSubmissionLocked(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/quiz/submit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quizId, answers: questions.map((q, idx) => ({ questionId: q.id, answer: answers[idx] || "" })) }),
+      });
+      const data = await res.json();
+      if (res.status === 202 || !res.ok) {
+        setError(data.message || "?? ????? ???????. ??? ???????? ???? ????????.");
+        return;
       }
-    } else {
-      // Client-side scoring for unauthenticated users
-      clientSideScore();
+      setResultQuestions(data.questions || []);
+      const totalEarned = (data.questions || []).reduce((sum: number, q: QuestionResultData) => sum + (q.score ?? 0), 0);
+      const totalPossible = (data.questions || []).reduce((sum: number, q: QuestionResultData) => sum + (q.maxScore ?? q.max_score ?? 1), 0);
+      setScore({ earned: totalEarned, total: totalPossible, percent: data.score });
+      setSubmitted(true);
+      fireConfettiBurst();
+    } catch {
+      setError("???? ???????. ??? ????????? ?? ????? ???? ?????? ???.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setSubmitting(false);
-  }
-
-  function clientSideScore() {
-    // Client-side can only score MCQ questions deterministically
-    const mcqQuestions = questions.filter((q) => q.type === "mcq");
-    const mcqCorrect = mcqQuestions.reduce(
-      (acc, q, _i) => {
-        const idx = questions.indexOf(q);
-        return answers[idx] === q.correctAnswer ? acc + 1 : acc;
-      },
-      0
-    );
-
-    if (hasNonMCQ) {
-      // Can only score MCQ portion client-side
-      setScore({
-        earned: mcqCorrect,
-        total: mcqQuestions.length,
-        percent: mcqQuestions.length > 0 ? Math.round((mcqCorrect / mcqQuestions.length) * 100) : 0,
-      });
-    } else {
-      setScore({
-        earned: mcqCorrect,
-        total: questions.length,
-        percent: Math.round((mcqCorrect / questions.length) * 100),
-      });
-    }
-    setSubmitted(true);
-    fireConfettiBurst();
   }
 
   /* ---------- reset ---------- */
@@ -236,6 +188,7 @@ export default function QuizPage() {
     setQuestions([]);
     setAnswers({});
     setSubmitted(false);
+    setSubmissionLocked(false);
     setScore(null);
     setQuizId(null);
     setExpandedExplanation(null);
@@ -531,7 +484,7 @@ export default function QuizPage() {
                       answer={answers[qi] || ""}
                       onAnswerChange={(val) => handleAnswerChange(qi, val)}
                       submitted={false}
-                      disabled={false}
+                      disabled={submitting || submissionLocked}
                       options={q.options}
                       correctAnswer={q.correctAnswer}
                     />
@@ -574,6 +527,8 @@ export default function QuizPage() {
                     ))
               }
 
+              {error && <p role="status" className="rounded-xl border border-border p-4 mb-4 text-text-secondary">{error}</p>}
+              {submissionLocked && !submitted && quizId && <a className="block mb-4 text-primary-400 underline" href={`/quiz/${quizId}`}>???? ?????? ???????? ???????</a>}
               {/* Actions */}
               <div className="flex gap-3">
                 {!submitted ? (

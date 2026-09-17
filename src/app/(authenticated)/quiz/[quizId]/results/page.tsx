@@ -24,6 +24,7 @@ interface QuizQuestion {
   user_answer: string | null;
   explanation: string | null;
   max_score: number;
+  earned_score: number | null;
   grading_feedback: string | null;
   order_num: number;
 }
@@ -128,6 +129,7 @@ export default function QuizResultsPage() {
 
   // Compute per-question scores for display
   const questionScores = questions.map((q) => {
+    if (q.earned_score !== null && q.earned_score !== undefined) return { score: q.earned_score, maxScore: q.max_score };
     if (q.question_type === "mcq") {
       const maxScore = q.max_score ?? 1;
       return {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth/require-auth";
-import { getUsageSummary } from "@/lib/usage";
+import { getUsageSummary, usageUnavailableResponse } from "@/lib/usage";
 
 export async function GET() {
   // --- Auth enforcement (T-03-01: only return usage for authenticated user) ---
@@ -14,9 +14,6 @@ export async function GET() {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     console.error("[usage-api] GET failed:", message);
-    return NextResponse.json(
-      { error: "Failed to fetch usage" },
-      { status: 500 }
-    );
+    return usageUnavailableResponse();
   }
 }
