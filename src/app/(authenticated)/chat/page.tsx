@@ -4,17 +4,11 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { type Subject } from "@/lib/constants";
 import { useProfile } from "@/contexts/UserProfileContext";
-import {
-  Send,
-  Loader2,
-  GraduationCap,
-  ChevronDown,
-  History,
-} from "lucide-react";
+import { Send, Loader2, ChevronDown, History } from "lucide-react";
 import MathMarkdown from "@/components/MathMarkdown";
+import LogoMark from "@/components/LogoMark";
 import CitationCard, { type Citation } from "@/components/chat/CitationCard";
 import ChatSessions from "@/components/chat/ChatSessions";
-import UsageCredits from "@/components/dashboard/UsageCredits";
 
 interface Message {
   role: "user" | "assistant";
@@ -49,6 +43,16 @@ export default function ChatPage() {
     router.push("/chat");
   }, [router]);
 
+  useEffect(() => {
+    const subjectId = new URLSearchParams(window.location.search).get(
+      "subject",
+    );
+    if (subjectId)
+      setSelectedSubject(
+        subjects.find((subject) => subject.id === subjectId) ?? null,
+      );
+  }, [subjects]);
+
   async function handleSend() {
     if (!input.trim() || loading) return;
 
@@ -70,8 +74,7 @@ export default function ChatPage() {
       });
 
       if (response.status === 429) {
-        router.push("/limit-reached?feature=chat");
-        return;
+        throw new Error("طلبات متتالية كثيرة. انتظر شوية وحاول تاني.");
       }
       if (!response.ok) throw new Error("Failed to get response");
 
@@ -140,13 +143,16 @@ export default function ChatPage() {
           title: userMessage.slice(0, 50),
         }),
       }).catch(() => {});
-    } catch {
+    } catch (error) {
       setStreaming(false);
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "عذراً، حدث خطأ. حاول مرة تانية.",
+          content:
+            error instanceof Error && error.message !== "Failed to get response"
+              ? error.message
+              : "عذراً، حدث خطأ. حاول مرة تانية.",
         },
       ]);
     } finally {
@@ -155,7 +161,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-full">
+    <div className="chat-workspace flex h-full">
       {/* Main chat area — flex column fills entire space */}
       <div className="flex flex-col flex-1 min-w-0">
         {/* Sub-header with subject & sessions */}
@@ -213,26 +219,19 @@ export default function ChatPage() {
           </div>
         </div>
 
-        {/* Usage credits */}
-        <div className="shrink-0 px-4 pt-3">
-          <UsageCredits filter="chat" />
-        </div>
-
         {/* Messages — scrollable, fills remaining space */}
         <div className="flex-1 overflow-y-auto px-4 py-6">
           {messages.length === 0 && (
             <div className="text-center py-12 sm:py-20 opacity-0 animate-fade-up">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-primary-500/10 flex items-center justify-center mx-auto mb-5">
-                <GraduationCap className="h-8 w-8 sm:h-10 sm:w-10 text-primary-400" />
-              </div>
-              <h2 className="text-lg sm:text-xl font-display font-bold text-text-primary mb-2">
-                أهلاً! أنا دفعة
+              <LogoMark size={72} className="mx-auto mb-5 rounded-2xl" />
+              <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-text-primary mb-3">
+                أي فكرة واقفة معاك؟
               </h2>
               <p className="text-sm sm:text-base text-text-secondary mb-6 sm:mb-8 max-w-md mx-auto px-4">
-                اسألني أي سؤال في المنهج وبشرحلك خطوة بخطوة. اختار المادة
-                للحصول على إجابات أدق.
+                اسألني أي سؤال في المنهج وبشرحلك خطوة بخطوة. اختار المادة للحصول
+                على إجابات أدق.
               </p>
-              <div className="flex flex-wrap gap-2 justify-center px-2">
+              <div className="grid sm:grid-cols-2 gap-3 max-w-xl mx-auto px-2">
                 {(profile?.academicPath === "sciences"
                   ? [
                       "وضّح قانون كولوم واحسب القوة بين شحنتين",
@@ -250,7 +249,7 @@ export default function ChatPage() {
                   <button
                     key={q}
                     onClick={() => setInput(q)}
-                    className="px-3 py-2 border border-border rounded-full text-xs sm:text-sm text-text-secondary hover:border-primary-500/50 hover:text-primary-400 transition-colors"
+                    className="px-4 py-4 bg-bg-card border border-border rounded-2xl text-right text-xs sm:text-sm text-text-secondary hover:bg-bg-hover hover:border-primary-500/50 transition-colors leading-relaxed"
                   >
                     {q}
                   </button>
@@ -320,12 +319,14 @@ export default function ChatPage() {
               onKeyDown={(e) =>
                 e.key === "Enter" && !e.shiftKey && handleSend()
               }
+              aria-label="سؤالك لدفعة"
               placeholder="اكتب سؤالك هنا..."
               className="flex-1 min-w-0 px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-primary-500/40 focus:border-primary-600 outline-none placeholder-text-muted text-sm sm:text-base"
               disabled={loading}
             />
             <button
               onClick={handleSend}
+              aria-label="إرسال السؤال"
               disabled={loading || !input.trim()}
               className="shrink-0 px-4 py-3 btn-gradient rounded-xl transition-all disabled:opacity-30"
             >

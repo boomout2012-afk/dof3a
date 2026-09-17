@@ -1,7 +1,8 @@
 "use client";
 
+import PageHeading from "@/components/PageHeading";
+
 import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import { useProfile } from "@/contexts/UserProfileContext";
 import MathMarkdown from "@/components/MathMarkdown";
 import QuestionRenderer from "@/components/quiz/QuestionRenderer";
@@ -19,7 +20,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { fireConfettiBurst } from "@/components/Confetti";
-import UsageCredits from "@/components/dashboard/UsageCredits";
 
 /* ---------- types ---------- */
 
@@ -67,7 +67,6 @@ interface QuizHistoryEntry {
 type Tab = "quiz" | "history";
 
 export default function QuizPage() {
-  const router = useRouter();
   const { subjects } = useProfile();
 
   /* quiz state */
@@ -80,10 +79,18 @@ export default function QuizPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [expandedExplanation, setExpandedExplanation] = useState<number | null>(null);
-  const [score, setScore] = useState<{ earned: number; total: number; percent: number } | null>(null);
+  const [expandedExplanation, setExpandedExplanation] = useState<number | null>(
+    null,
+  );
+  const [score, setScore] = useState<{
+    earned: number;
+    total: number;
+    percent: number;
+  } | null>(null);
   /** Per-question result data from the submit endpoint */
-  const [resultQuestions, setResultQuestions] = useState<QuestionResultData[]>([]);
+  const [resultQuestions, setResultQuestions] = useState<QuestionResultData[]>(
+    [],
+  );
   const [error, setError] = useState<string | null>(null);
 
   /* history state */
@@ -120,20 +127,25 @@ export default function QuizPage() {
         }),
       });
       if (res.status === 429) {
-        router.push("/limit-reached?feature=quiz");
-        return;
+        throw new Error("طلبات متتالية كثيرة. انتظر شوية وحاول تاني.");
       }
       if (!res.ok) throw new Error("generate failed");
       const data = await res.json();
       // Normalize: ensure every question has a type, defaulting to 'mcq'
-      const normalized = (data.questions || []).map((q: Record<string, unknown>) => ({
-        ...q,
-        type: (q.type || "mcq") as QuestionType,
-      }));
+      const normalized = (data.questions || []).map(
+        (q: Record<string, unknown>) => ({
+          ...q,
+          type: (q.type || "mcq") as QuestionType,
+        }),
+      );
       setQuestions(normalized);
       setQuizId(data.quizId ?? null);
-    } catch {
-      setError("حدث خطأ في إنشاء الامتحان. حاول مرة تانية.");
+    } catch (error) {
+      setError(
+        error instanceof Error && error.message !== "generate failed"
+          ? error.message
+          : "حدث خطأ في إنشاء الامتحان. حاول مرة تانية.",
+      );
     } finally {
       setLoading(false);
     }
@@ -175,11 +187,12 @@ export default function QuizPage() {
         // Use weighted score from server
         const totalEarned = (data.questions || []).reduce(
           (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
-          0
+          0,
         );
         const totalPossible = (data.questions || []).reduce(
-          (sum: number, q: QuestionResultData) => sum + (q.maxScore ?? q.max_score ?? 1),
-          0
+          (sum: number, q: QuestionResultData) =>
+            sum + (q.maxScore ?? q.max_score ?? 1),
+          0,
         );
 
         setScore({
@@ -204,20 +217,20 @@ export default function QuizPage() {
   function clientSideScore() {
     // Client-side can only score MCQ questions deterministically
     const mcqQuestions = questions.filter((q) => q.type === "mcq");
-    const mcqCorrect = mcqQuestions.reduce(
-      (acc, q, _i) => {
-        const idx = questions.indexOf(q);
-        return answers[idx] === q.correctAnswer ? acc + 1 : acc;
-      },
-      0
-    );
+    const mcqCorrect = mcqQuestions.reduce((acc, q, _i) => {
+      const idx = questions.indexOf(q);
+      return answers[idx] === q.correctAnswer ? acc + 1 : acc;
+    }, 0);
 
     if (hasNonMCQ) {
       // Can only score MCQ portion client-side
       setScore({
         earned: mcqCorrect,
         total: mcqQuestions.length,
-        percent: mcqQuestions.length > 0 ? Math.round((mcqCorrect / mcqQuestions.length) * 100) : 0,
+        percent:
+          mcqQuestions.length > 0
+            ? Math.round((mcqCorrect / mcqQuestions.length) * 100)
+            : 0,
       });
     } else {
       setScore({
@@ -268,13 +281,15 @@ export default function QuizPage() {
 
   /* ---------- helpers ---------- */
 
-  const allAnswered = questions.length > 0 && questions.every((q, idx) => {
-    const ans = answers[idx];
-    if (!ans) return false;
-    // Non-MCQ needs non-empty trimmed text
-    if (q.type !== "mcq") return ans.trim().length > 0;
-    return true;
-  });
+  const allAnswered =
+    questions.length > 0 &&
+    questions.every((q, idx) => {
+      const ans = answers[idx];
+      if (!ans) return false;
+      // Non-MCQ needs non-empty trimmed text
+      if (q.type !== "mcq") return ans.trim().length > 0;
+      return true;
+    });
 
   function formatDate(iso: string) {
     const d = new Date(iso);
@@ -310,10 +325,12 @@ export default function QuizPage() {
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
-      <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <ClipboardList className="h-6 w-6 text-accent-400" />
-        امتحان تجريبي
-      </h1>
+      <PageHeading
+        eyebrow="تدرّب بثقة"
+        title="كل محاولة، خطوة لقدّام."
+        description="اختار المادة والموضوع، وخلّينا نجهّز ليك امتحان يساعدك تعرف مستواك."
+        tone="peach"
+      />
 
       {/* Tabs */}
       <div className="flex gap-1 mb-6 p-1 bg-bg-card rounded-xl border border-border w-fit">
@@ -344,11 +361,6 @@ export default function QuizPage() {
       {/* ===== QUIZ TAB ===== */}
       {tab === "quiz" && (
         <>
-          {/* Usage credits */}
-          <div className="mb-4">
-            <UsageCredits filter="quiz" />
-          </div>
-
           {/* Subject Selection + Topic + Length */}
           {questions.length === 0 && !loading && (
             <div className="glass rounded-2xl p-8 opacity-0 animate-fade-up">
@@ -395,21 +407,21 @@ export default function QuizPage() {
                     >
                       كل المواضيع
                     </button>
-                    {(SUBJECT_CURRICULUM_MAP[selectedSubject]?.keyTopics || []).map(
-                      (topic) => (
-                        <button
-                          key={topic}
-                          onClick={() => setSelectedTopic(topic)}
-                          className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
-                            selectedTopic === topic
-                              ? "border-primary-500 bg-primary-500/10 text-primary-400"
-                              : "border-border bg-bg-card text-text-secondary hover:border-border-light"
-                          }`}
-                        >
-                          {topic}
-                        </button>
-                      )
-                    )}
+                    {(
+                      SUBJECT_CURRICULUM_MAP[selectedSubject]?.keyTopics || []
+                    ).map((topic) => (
+                      <button
+                        key={topic}
+                        onClick={() => setSelectedTopic(topic)}
+                        className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border-2 ${
+                          selectedTopic === topic
+                            ? "border-primary-500 bg-primary-500/10 text-primary-400"
+                            : "border-border bg-bg-card text-text-secondary hover:border-border-light"
+                        }`}
+                      >
+                        {topic}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -459,7 +471,9 @@ export default function QuizPage() {
           {loading && (
             <div className="text-center py-20">
               <Loader2 className="h-12 w-12 animate-spin text-primary-400 mx-auto mb-4" />
-              <p className="text-text-secondary text-lg">جاري إنشاء الأسئلة...</p>
+              <p className="text-text-secondary text-lg">
+                جاري إنشاء الأسئلة...
+              </p>
             </div>
           )}
 
@@ -468,7 +482,9 @@ export default function QuizPage() {
             <div className="glass rounded-2xl p-8 text-center opacity-0 animate-fade-up">
               <p className="text-red-400 text-lg font-bold mb-3">{error}</p>
               <button
-                onClick={() => { setError(null); }}
+                onClick={() => {
+                  setError(null);
+                }}
                 className="px-6 py-2.5 rounded-xl border border-border text-text-secondary hover:text-primary-400 hover:border-primary-500/30 transition-all text-sm"
               >
                 حاول مرة تانية
@@ -500,8 +516,8 @@ export default function QuizPage() {
                     {score.percent >= 70
                       ? "ممتاز! أحسنت 🎉"
                       : score.percent >= 50
-                      ? "جيد، واصل المذاكرة 💪"
-                      : "محتاج تراجع أكثر 📚"}
+                        ? "جيد، واصل المذاكرة 💪"
+                        : "محتاج تراجع أكثر 📚"}
                   </p>
                   {/* Non-MCQ disclaimer for client-side scoring */}
                   {hasNonMCQ && !quizId && submitted && (
@@ -553,7 +569,9 @@ export default function QuizPage() {
                         options={rq.options}
                         explanationExpanded={expandedExplanation === qi}
                         onToggleExplanation={() =>
-                          setExpandedExplanation(expandedExplanation === qi ? null : qi)
+                          setExpandedExplanation(
+                            expandedExplanation === qi ? null : qi,
+                          )
                         }
                       />
                     ))
@@ -571,8 +589,7 @@ export default function QuizPage() {
                         options={q.options}
                         correctAnswer={q.correctAnswer}
                       />
-                    ))
-              }
+                    ))}
 
               {/* Actions */}
               <div className="flex gap-3">
@@ -617,7 +634,9 @@ export default function QuizPage() {
           ) : history.length === 0 ? (
             <div className="glass rounded-2xl p-8 text-center">
               <Trophy className="h-12 w-12 text-text-muted mx-auto mb-4" />
-              <p className="text-text-secondary text-lg mb-2">لا توجد امتحانات سابقة</p>
+              <p className="text-text-secondary text-lg mb-2">
+                لا توجد امتحانات سابقة
+              </p>
               <p className="text-text-muted text-sm">
                 ابدأ أول امتحان من تبويب &quot;امتحان جديد&quot;
               </p>
@@ -638,11 +657,14 @@ export default function QuizPage() {
                       {quiz.subjects?.name_ar || "مادة غير معروفة"}
                     </p>
                     <p className="text-text-muted text-sm">
-                      {quiz.question_count} أسئلة · {formatDate(quiz.created_at)}
+                      {quiz.question_count} أسئلة ·{" "}
+                      {formatDate(quiz.created_at)}
                     </p>
                   </div>
                   <div className="text-left shrink-0 flex items-center gap-2">
-                    <span className={`text-lg font-bold ${scoreColor(quiz.score)}`}>
+                    <span
+                      className={`text-lg font-bold ${scoreColor(quiz.score)}`}
+                    >
                       {quiz.score}%
                     </span>
                     <ChevronLeft className="h-5 w-5 text-text-muted group-hover:text-text-secondary transition-colors" />

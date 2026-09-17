@@ -1,7 +1,8 @@
 "use client";
 
+import PageHeading from "@/components/PageHeading";
+
 import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import { useProfile } from "@/contexts/UserProfileContext";
 import {
   BookOpen,
@@ -13,7 +14,6 @@ import {
 } from "lucide-react";
 import MathMarkdown from "@/components/MathMarkdown";
 import Link from "next/link";
-import UsageCredits from "@/components/dashboard/UsageCredits";
 
 /* ---------- types ---------- */
 
@@ -32,7 +32,6 @@ type Tab = "generate" | "saved";
 /* ---------- component ---------- */
 
 export default function GuidesPage() {
-  const router = useRouter();
   const { subjects } = useProfile();
 
   /* generate state */
@@ -53,6 +52,7 @@ export default function GuidesPage() {
   async function generateGuide() {
     if (!selectedSubject || !topic) return;
     setLoading(true);
+    setError(null);
     setGuide("");
     setGuideId(null);
 
@@ -63,9 +63,9 @@ export default function GuidesPage() {
         body: JSON.stringify({ subjectId: selectedSubject, topic }),
       });
       if (res.status === 429) {
-        router.push("/limit-reached?feature=guide");
-        return;
+        throw new Error("طلبات متتالية كثيرة. انتظر شوية وحاول تاني.");
       }
+      if (!res.ok) throw new Error("حدث خطأ في إنشاء الملخص. حاول مرة تانية.");
       const data = await res.json();
       setGuide(data.content || "");
       setGuideId(data.guideId ?? null);
@@ -80,8 +80,12 @@ export default function GuidesPage() {
           title: `ملخص: ${topic}`,
         }),
       }).catch(() => {});
-    } catch {
-      setError("حدث خطأ في إنشاء الملخص. حاول مرة تانية.");
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "حدث خطأ في إنشاء الملخص. حاول مرة تانية.",
+      );
     } finally {
       setLoading(false);
     }
@@ -125,10 +129,12 @@ export default function GuidesPage() {
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
       {/* Page title */}
-      <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-6">
-        <BookOpen className="h-6 w-6 text-primary-400" />
-        ملخصات دراسية
-      </h1>
+      <PageHeading
+        eyebrow="رتّب أفكارك"
+        title="المهم من غير لفّ كتير."
+        description="اختار موضوعك، واحصل على ملخص واضح ترجع ليه وقت المراجعة."
+        tone="blue"
+      />
 
       {/* Tabs */}
       <div className="flex gap-1 mb-6 p-1 bg-bg-card rounded-xl border border-border w-fit">
@@ -159,11 +165,6 @@ export default function GuidesPage() {
       {/* ===== GENERATE TAB ===== */}
       {tab === "generate" && (
         <>
-          {/* Usage credits */}
-          <div className="mb-4">
-            <UsageCredits filter="guide" />
-          </div>
-
           {!guide && !loading && (
             <div className="glass rounded-2xl p-8 opacity-0 animate-fade-up">
               <h2 className="text-lg font-display font-bold text-text-primary mb-6">

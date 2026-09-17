@@ -1,5 +1,7 @@
 "use client";
 
+import PageHeading from "@/components/PageHeading";
+
 import { useState } from "react";
 import { useTheme } from "next-themes";
 import { useProfile } from "@/contexts/UserProfileContext";
@@ -47,10 +49,12 @@ export default function SettingsPage() {
   return (
     <div className="p-4 sm:p-6 max-w-2xl mx-auto w-full">
       {/* Page title */}
-      <h1 className="font-display font-bold text-xl text-text-primary flex items-center gap-2 mb-8 opacity-0 animate-fade-up">
-        <Settings className="h-6 w-6 text-primary-400" />
-        الإعدادات
-      </h1>
+      <PageHeading
+        eyebrow="على طريقتك"
+        title="مساحتك، باختياراتك."
+        description="عدّل بياناتك ومظهرك وموادك عشان دفعة يناسبك أكتر."
+        tone="blue"
+      />
 
       {/* Save indicator */}
       {saved && (
@@ -196,9 +200,7 @@ function SettingsSection({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className={`glass rounded-2xl p-6 opacity-0 animate-fade-up ${delay}`}
-    >
+    <div className={`glass rounded-2xl p-6 opacity-0 animate-fade-up ${delay}`}>
       <h2 className="font-display font-bold text-text-primary flex items-center gap-2 mb-4">
         {icon}
         {title}

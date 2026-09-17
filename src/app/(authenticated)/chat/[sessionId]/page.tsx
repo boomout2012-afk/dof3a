@@ -80,14 +80,14 @@ export default function ChatSessionPage() {
             role: msg.role,
             content: msg.content,
             sources: msg.sources,
-          })
+          }),
         );
         setMessages(loadedMessages);
 
         // Set subject from session if available
         if (data.session.subject_id) {
           const matchedSubject = subjects.find(
-            (s) => s.id === data.session.subject_id
+            (s) => s.id === data.session.subject_id,
           );
           if (matchedSubject) {
             setSelectedSubject(matchedSubject);
@@ -233,7 +233,7 @@ export default function ChatSessionPage() {
   }
 
   return (
-    <div className="flex h-full">
+    <div className="chat-workspace flex h-full">
       {/* Main chat area */}
       <div className="flex flex-col flex-1 min-w-0">
         {/* Page sub-header */}

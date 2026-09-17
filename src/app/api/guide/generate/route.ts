@@ -7,7 +7,6 @@ import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { guideGenerateSchema } from "@/lib/validations/guide";
-import { checkUsage } from "@/lib/usage";
 import { resolveSubjectId } from "@/lib/subjects";
 
 export async function POST(req: NextRequest) {
@@ -22,24 +21,10 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid input", details: parsed.error.flatten().fieldErrors },
-      { status: 400 }
+      { status: 400 },
     );
   }
   const { subjectId, topic, chapter } = parsed.data;
-
-  // --- Usage limit check (USG-04) ---
-  const usage = await checkUsage(supabase, user.id, "guide");
-  if (!usage.allowed) {
-    return NextResponse.json(
-      {
-        error: "daily_limit_reached",
-        message: "وصلت للحد اليومي للملخصات",
-        remaining: 0,
-        dailyLimit: usage.dailyLimit,
-      },
-      { status: 429 }
-    );
-  }
 
   try {
     let contextTexts: string[] = [];
@@ -52,7 +37,8 @@ export async function POST(req: NextRequest) {
 
     if (contextTexts.length === 0) {
       const subject = SUBJECTS.find((s) => s.id === subjectId);
-      const isEnglishSubject = subjectId === "english" || subjectId === "english_literature";
+      const isEnglishSubject =
+        subjectId === "english" || subjectId === "english_literature";
       if (isEnglishSubject) {
         const subjectName = subject?.nameEn || subjectId;
         contextTexts = [
@@ -71,7 +57,7 @@ export async function POST(req: NextRequest) {
 
     // Persist to DB (user guaranteed by requireAuth)
     let guideId: string | undefined;
-    let persistenceStatus: 'saved' | 'failed' = 'failed';
+    let persistenceStatus: "saved" | "failed" = "failed";
     {
       try {
         const resolvedSubjectId = await resolveSubjectId(subjectId);
@@ -97,7 +83,7 @@ export async function POST(req: NextRequest) {
           });
         } else if (guide) {
           guideId = guide.id;
-          persistenceStatus = 'saved';
+          persistenceStatus = "saved";
 
           // Log activity and update progress
           try {
@@ -137,7 +123,10 @@ export async function POST(req: NextRequest) {
             console.error("[guide/generate] Progress tracking failed:", {
               userId: user.id,
               resolvedSubjectId,
-              error: progressErr instanceof Error ? progressErr.message : String(progressErr),
+              error:
+                progressErr instanceof Error
+                  ? progressErr.message
+                  : String(progressErr),
             });
           }
         }
@@ -155,7 +144,7 @@ export async function POST(req: NextRequest) {
     console.error("Guide generation error:", error);
     return NextResponse.json(
       { error: "Failed to generate study guide" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

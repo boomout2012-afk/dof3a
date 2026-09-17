@@ -8,13 +8,12 @@ export async function middleware(request: NextRequest) {
     "/api/chat",
     "/api/quiz",
     "/api/guide",
-    "/api/usage",
     "/auth/login",
     "/auth/signup",
     "/auth/callback",
   ];
   const isRateLimited = rateLimitedPrefixes.some((prefix) =>
-    request.nextUrl.pathname.startsWith(prefix)
+    request.nextUrl.pathname.startsWith(prefix),
   );
 
   if (isRateLimited) {
@@ -41,7 +40,7 @@ export async function middleware(request: NextRequest) {
         {
           status: 429,
           headers: { "Retry-After": String(result.retryAfter) },
-        }
+        },
       );
     }
   }
@@ -56,17 +55,23 @@ export async function middleware(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
+        setAll(
+          cookiesToSet: {
+            name: string;
+            value: string;
+            options?: Record<string, unknown>;
+          }[],
+        ) {
           cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
+            request.cookies.set(name, value),
           );
           supabaseResponse = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
+            supabaseResponse.cookies.set(name, value, options),
           );
         },
       },
-    }
+    },
   );
 
   const {
@@ -74,9 +79,16 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // Protected routes
-  const protectedPaths = ["/dashboard", "/chat", "/quiz", "/guides", "/exams", "/progress"];
+  const protectedPaths = [
+    "/dashboard",
+    "/chat",
+    "/quiz",
+    "/guides",
+    "/exams",
+    "/progress",
+  ];
   const isProtected = protectedPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path)
+    request.nextUrl.pathname.startsWith(path),
   );
 
   if (isProtected && !user) {
@@ -88,7 +100,7 @@ export async function middleware(request: NextRequest) {
   // Redirect logged-in users away from auth pages
   const authPaths = ["/auth/login", "/auth/signup"];
   const isAuthPage = authPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path)
+    request.nextUrl.pathname.startsWith(path),
   );
 
   if (isAuthPage && user) {
