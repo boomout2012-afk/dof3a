@@ -1,14 +1,17 @@
 import { defineConfig } from "vitest/config";
 import path from "path";
 import dotenv from "dotenv";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
 // Load .env.local for integration tests (Supabase + Gemini keys)
-dotenv.config({ quiet: true, path: path.resolve(__dirname, ".env.local") });
+dotenv.config({ quiet: true, path: path.resolve(projectRoot, ".env.local") });
 
 export default defineConfig({
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(projectRoot, "./src"),
     },
   },
   test: {

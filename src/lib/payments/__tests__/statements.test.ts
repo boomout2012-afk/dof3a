@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import ExcelJS from "exceljs";
 vi.mock("server-only", () => ({}));
 import { parseCsv, normalizeStatementTable, parseStatement } from "@/lib/payments/statements";
 import type { PaymentBankAccount } from "@/lib/payments/types";
@@ -6,7 +7,6 @@ const account = { account_number: "001234", aliases: [], bank: "bok", adapter_co
 
 describe("statement import review", () => {
   it("preserves a workbook identifier's explicit leading-zero format", async () => {
-    const ExcelJS = (await import("exceljs")).default;
     const workbook = new ExcelJS.Workbook(); const sheet = workbook.addWorksheet("Statement");
     sheet.addRow(["reference", "credit", "currency", "date"]);
     sheet.addRow([123, "100", "SDG", "17/09/2026"]); sheet.getCell("A2").numFmt = "000000";
