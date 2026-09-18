@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import QuestionResult from "@/components/quiz/QuestionResult";
 import type { QuestionType } from "@/lib/quiz-types";
+import { getSavedQuestionScore } from "@/lib/quiz-grading";
 import {
   Loader2,
   ChevronLeft,
@@ -127,38 +128,10 @@ export default function QuizResultsPage() {
   const hasNonMCQ = questions.some((q) => q.question_type !== "mcq");
   const scorePercent = quiz.score ?? 0;
 
-  // Compute per-question scores for display
-  const questionScores = questions.map((q) => {
-    if (q.earned_score !== null && q.earned_score !== undefined) return { score: q.earned_score, maxScore: q.max_score };
-    if (q.question_type === "mcq") {
-      const maxScore = q.max_score ?? 1;
-      return {
-        score: q.user_answer === q.correct_answer ? maxScore : 0,
-        maxScore,
-      };
-    }
-    // Non-MCQ: extract score from grading_feedback using the same logic
-    // The server stores the score in the grading_feedback text — parse it
-    const maxScore = q.max_score ?? 2;
-    if (!q.grading_feedback) return { score: 0, maxScore };
-    // Try to extract score from feedback text (same patterns as parseGradingResponse)
-    const patterns = [
-      /الدرجة\s*:\s*(\d+(?:\.\d+)?)/,
-      /الدرجة\s*=\s*(\d+(?:\.\d+)?)/,
-      /Score\s*:\s*(\d+(?:\.\d+)?)/i,
-      /\b(\d+(?:\.\d+)?)\s*\/\s*\d+/,
-    ];
-    for (const p of patterns) {
-      const m = q.grading_feedback.match(p);
-      if (m) {
-        const raw = parseFloat(m[1]);
-        return { score: Math.min(Math.max(0, raw), maxScore), maxScore };
-      }
-    }
-    return { score: 0, maxScore };
-  });
+  const questionScores = questions.map(getSavedQuestionScore);
+  const hasMissingScores = questionScores.some((question) => question.score === null);
 
-  const totalEarned = questionScores.reduce((s, qs) => s + qs.score, 0);
+  const totalEarned = questionScores.reduce((s, qs) => s + (qs.score ?? 0), 0);
   const totalPossible = questionScores.reduce((s, qs) => s + qs.maxScore, 0);
 
   // For MCQ-only quizzes, show "correct count" style
@@ -200,7 +173,7 @@ export default function QuizResultsPage() {
         </div>
         {hasNonMCQ ? (
           <p className="text-lg text-text-primary mb-1">
-            {totalEarned} / {totalPossible} درجة
+            {hasMissingScores ? "بعض درجات الأسئلة القديمة غير متاحة. النتيجة أعلاه هي النتيجة المحفوظة." : `${totalEarned} / ${totalPossible} درجة`}
           </p>
         ) : (
           <p className="text-lg text-text-primary mb-1">

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), generate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), generate: vi.fn(), subjects: vi.fn() }));
 vi.mock("@/lib/auth/require-auth", () => ({ requireAuth: async () => ({ user: { id: "student" }, error: null }) }));
 vi.mock("@/lib/payments/server", () => ({ createPaymentServiceClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/lib/ai", () => ({ getProvider: () => ({ generateText: mocks.generate }) }));
+vi.mock("@/lib/subjects", () => ({ getSubjectsFromDB: mocks.subjects }));
 import { POST } from "@/app/api/quiz/submit/route";
 import { POST as grade } from "@/app/api/quiz/grade/route";
 
@@ -13,7 +14,10 @@ const questionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 function request() {
   return new NextRequest("http://localhost/api/quiz/submit", { method: "POST", body: JSON.stringify({ quizId, answers: [{ questionId, answer: "answer" }] }) });
 }
-beforeEach(() => { mocks.rpc.mockReset(); mocks.generate.mockReset(); });
+beforeEach(() => { mocks.rpc.mockReset(); mocks.generate.mockReset(); mocks.subjects.mockReset().mockResolvedValue([]); });
+afterEach(() => { vi.useRealTimers(); });
+
+const essay = { id: questionId, earned_score: null, max_score: 2, question_type: "essay", user_answer: "answer", question_text: "question", correct_answer: "model" };
 
 describe("metered quiz completion", () => {
   it("retires arbitrary standalone grading", async () => { expect((await grade()).status).toBe(410); });
@@ -66,5 +70,81 @@ describe("metered quiz completion", () => {
     mocks.generate.mockRejectedValue(new Error("provider unavailable"));
     expect((await POST(request())).status).toBe(503);
     expect(mocks.rpc.mock.calls.map((c) => c[0])).toEqual(["begin_quiz_grading", "prepare_quiz_question", "release_quiz_grading"]);
+  });
+
+  it.each(["إجابة غير صحيحة", "Some cells divide into 1/2.", "الدرجة: N/2", "Score: 4/2"])("never checkpoints malformed model output: %s", async (output) => {
+    mocks.rpc.mockImplementation(async (name: string) => ({ data: name === "begin_quiz_grading"
+      ? { state: "acquired", token: "token", questions: [essay] } : true, error: null }));
+    mocks.generate.mockResolvedValue(output);
+    expect((await POST(request())).status).toBe(503);
+    expect(mocks.rpc.mock.calls.map((call) => call[0])).toEqual(["begin_quiz_grading", "prepare_quiz_question", "release_quiz_grading"]);
+  });
+
+  it("continues partial checkpoints on the next request without grading a question twice", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const saved = new Set<string>();
+    const secondId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "begin_quiz_grading") return { data: { state: "acquired", token: "token", questions: [essay, { ...essay, id: secondId }].map((q) => ({ ...q, earned_score: saved.has(q.id) ? 2 : null })) }, error: null };
+      if (name === "save_quiz_question_score") saved.add(args.p_question_id as string);
+      return { data: name === "finish_quiz_grading" ? { quizId, score: 100 } : true, error: null };
+    });
+    mocks.generate.mockImplementation(async () => { vi.setSystemTime(Date.now() + 36_000); return "الدرجة: ٢/٢"; });
+    const partial = await POST(request());
+    expect(partial.status).toBe(202);
+    expect(partial.headers.get("Retry-After")).toBe("1");
+    expect(saved).toEqual(new Set([questionId]));
+    expect(mocks.rpc).not.toHaveBeenCalledWith("finish_quiz_grading", expect.anything());
+    expect((await POST(request())).status).toBe(200);
+    expect(saved).toEqual(new Set([questionId, secondId]));
+    expect(mocks.generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts the real provider at the remaining deadline and releases only after it settles", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    let settled = false;
+    let providerSignal: AbortSignal | undefined;
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "begin_quiz_grading") {
+        vi.setSystemTime(10_000);
+        return { data: { state: "acquired", token: "token", questions: [essay] }, error: null };
+      }
+      if (name === "release_quiz_grading") expect(settled).toBe(true);
+      return { data: true, error: null };
+    });
+    mocks.generate.mockImplementation((_prompt: string, _system: string, options: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+      providerSignal = options.signal;
+      options.signal.addEventListener("abort", () => { settled = true; reject(options.signal.reason); }, { once: true });
+    }));
+    const response = POST(request());
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(34_999);
+    expect(providerSignal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await response).status).toBe(503);
+    expect(providerSignal?.aborted).toBe(true);
+    expect(mocks.rpc.mock.calls.map((call) => call[0])).toEqual(["begin_quiz_grading", "prepare_quiz_question", "release_quiz_grading"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops exhausted grading attempts before another provider request", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => ({ data: name === "begin_quiz_grading"
+      ? { state: "acquired", token: "token", questions: [essay] } : false, error: null }));
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ retryable: false, error: "grading_review_required" });
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it("grades English subjects with the English prompt", async () => {
+    mocks.subjects.mockResolvedValue([{ id: "english-subject", nameEn: "English Language" }]);
+    mocks.rpc.mockImplementation(async (name: string) => ({ data: name === "begin_quiz_grading"
+      ? { state: "acquired", token: "token", subjectId: "english-subject", questions: [essay] } : true, error: null }));
+    mocks.generate.mockResolvedValue("Score: 2/2\nCorrect.");
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.generate.mock.calls[0][0]).toContain("Score:");
+    expect(mocks.generate.mock.calls[0][0]).not.toContain("ابدأ بـ");
   });
 });

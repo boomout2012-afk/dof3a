@@ -1,86 +1,67 @@
-// ---------------------------------------------------------------------------
-// Quiz Grading Utilities
-// ---------------------------------------------------------------------------
-// Parses free-form Arabic AI grading responses into structured score + feedback.
-// Used by the /api/quiz/grade route and the submit route's inline grading flow.
-// ---------------------------------------------------------------------------
+/** Invalid model output must remain ungraded, rather than becoming a saved zero. */
+export class InvalidGradingResponseError extends Error {
+  constructor() {
+    super("The grading response did not contain one valid explicit score");
+    this.name = "InvalidGradingResponseError";
+  }
+}
 
-/**
- * Parse a grading response from the AI to extract a numeric score and feedback.
- *
- * Extraction strategy (in priority order):
- * 1. Explicit score pattern: "الدرجة: N/M" or "الدرجة: N" or "Score: N/M" or "N/M"
- * 2. Sentiment heuristic: positive markers → full score, partial → half, negative → 0
- * 3. Fallback: 0 (conservative default)
- *
- * Score is always clamped to [0, maxScore].
- */
+/** Read only an explicit score; feedback sentiment and incidental fractions are not grades. */
 export function parseGradingResponse(
   response: string,
-  maxScore: number
+  maxScore: number,
 ): { score: number; feedback: string } {
-  const trimmed = response.trim();
-
-  if (!trimmed) {
-    return { score: 0, feedback: "" };
+  const feedback = response.trim();
+  const normalized = feedback
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, ".")
+    .replace(/[\u200e\u200f\u061c]/g, "");
+  const labels = [...normalized.matchAll(/(?:^|[\s*])(?:الدرجة|الدرجه|Score)(?:\*{1,2})?\s*[:=]\s*/gi)];
+  const refusal = /\b(?:cannot|can't|unable to)\s+(?:grade|assess|evaluate)|(?:لا أستطيع|لا يمكنني|يتعذر|تعذر)\s+(?:تصحيح|تقييم)/i;
+  if (!Number.isFinite(maxScore) || maxScore <= 0 || labels.length !== 1 || refusal.test(normalized)) {
+    throw new InvalidGradingResponseError();
   }
 
-  // --- 1. Explicit score patterns ---
+  const label = labels[0];
+  // Allow ordinary Markdown around the label, but never guess a malformed numeric token.
+  const remainder = normalized.slice(label.index! + label[0].length).replace(/^\*{1,2}\s*/, "");
+  const match = remainder.match(/^([+-]?\d+(?:\.\d+)?)(?:\s*\/\s*([+-]?\d+(?:\.\d+)?))?/);
+  const tail = match ? remainder.slice(match[0].length) : "";
+  if (!match || /^[\d\w]|^\s*[/٪%٫٬]|^\s*,\s*\d|^\.(?:\d|\.)/.test(tail)
+    || /^\s*(?:[-–—+]\s*\d|(?:or|to|أو|او|إلى|الى)\s+\d)|^\s+\d/i.test(tail)) {
+    throw new InvalidGradingResponseError();
+  }
+  const score = Number(match[1]);
+  const denominator = match[2] === undefined ? maxScore : Number(match[2]);
+  if (!Number.isFinite(score) || score < 0 || score > maxScore || denominator !== maxScore) {
+    throw new InvalidGradingResponseError();
+  }
+  return { score, feedback };
+}
 
-  // "الدرجة: 3/5" or "الدرجة: 3 / 5" or "الدرجة: 3" or "Score: 3/5"
-  const explicitPatterns = [
-    /الدرجة\s*:\s*(\d+(?:\.\d+)?)\s*(?:\/\s*\d+(?:\.\d+)?)?/,
-    /الدرجة\s*=\s*(\d+(?:\.\d+)?)\s*(?:\/\s*\d+(?:\.\d+)?)?/,
-    /Score\s*:\s*(\d+(?:\.\d+)?)\s*(?:\/\s*\d+(?:\.\d+)?)?/i,
-    /Note\s*:\s*(\d+(?:\.\d+)?)\s*(?:\/\s*\d+(?:\.\d+)?)?/i,
-    /الدرجه\s*:\s*(\d+(?:\.\d+)?)\s*(?:\/\s*\d+(?:\.\d+)?)?/,  // common typo
-  ];
-
-  for (const pattern of explicitPatterns) {
-    const match = trimmed.match(pattern);
-    if (match) {
-      const raw = parseFloat(match[1]);
-      const clamped = Math.min(Math.max(0, raw), maxScore);
-      return { score: clamped, feedback: trimmed };
+/** Display old results safely without changing or guessing a persisted grade. */
+export function getSavedQuestionScore(question: {
+  question_type: string;
+  earned_score: number | null;
+  max_score: number;
+  user_answer: string | null;
+  correct_answer: string;
+  grading_feedback: string | null;
+}): { score: number | null; maxScore: number } {
+  const maxScore = question.max_score ?? (question.question_type === "mcq" ? 1 : 2);
+  if (question.earned_score !== null && question.earned_score !== undefined) {
+    return { score: question.earned_score, maxScore };
+  }
+  if (question.question_type === "mcq" && question.user_answer !== null) {
+    return { score: question.user_answer === question.correct_answer ? maxScore : 0, maxScore };
+  }
+  if (question.grading_feedback) {
+    try {
+      return { score: parseGradingResponse(question.grading_feedback, maxScore).score, maxScore };
+    } catch {
+      // Legacy free-form feedback remains readable even if it has no reliable grade.
     }
   }
-
-  // Standalone fraction pattern "N/M" (e.g. "3/5") — only at word boundary
-  const fractionMatch = trimmed.match(/\b(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\b/);
-  if (fractionMatch) {
-    const raw = parseFloat(fractionMatch[1]);
-    const clamped = Math.min(Math.max(0, raw), maxScore);
-    return { score: clamped, feedback: trimmed };
-  }
-
-  // --- 2. Sentiment heuristic ---
-  const positiveMarkers = ["صحيح", "ممتاز", "أحسنت", "إجابة صحيحة", "correct", "صحيحة"];
-  const partialMarkers = ["جزئي", "تحتاج تحسين", "جزئياً", "ناقص", "partially", "صحيحة جزئياً"];
-  const negativeMarkers = ["خطأ", "غير صحيح", "خاطئة", "incorrect", "غير صحيحة"];
-
-  const lower = trimmed.toLowerCase();
-
-  // Check negative first (negative is more specific than "partially correct")
-  for (const marker of negativeMarkers) {
-    if (lower.includes(marker.toLowerCase())) {
-      return { score: 0, feedback: trimmed };
-    }
-  }
-
-  // Check partial
-  for (const marker of partialMarkers) {
-    if (lower.includes(marker.toLowerCase())) {
-      return { score: Math.round(maxScore / 2), feedback: trimmed };
-    }
-  }
-
-  // Check positive
-  for (const marker of positiveMarkers) {
-    if (lower.includes(marker.toLowerCase())) {
-      return { score: maxScore, feedback: trimmed };
-    }
-  }
-
-  // --- 3. Fallback: conservative 0 ---
-  return { score: 0, feedback: trimmed };
+  return { score: null, maxScore };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useProfile } from "@/contexts/UserProfileContext";
 import MathMarkdown from "@/components/MathMarkdown";
@@ -21,6 +21,7 @@ import Link from "next/link";
 import { fireConfettiBurst } from "@/components/Confetti";
 import UsageCredits from "@/components/dashboard/UsageCredits";
 import PageHeading from "@/components/PageHeading";
+import { submitQuizUntilComplete } from "@/lib/quiz-submission";
 
 /* ---------- types ---------- */
 
@@ -81,6 +82,9 @@ export default function QuizPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submissionLocked, setSubmissionLocked] = useState(false);
+  const submissionController = useRef<AbortController | null>(null);
+  const [gradingProgress, setGradingProgress] = useState(false);
+  useEffect(() => () => { submissionController.current?.abort(); }, []);
   const [loading, setLoading] = useState(false);
   const [expandedExplanation, setExpandedExplanation] = useState<number | null>(
     null,
@@ -172,33 +176,26 @@ export default function QuizPage() {
   /* ---------- submit quiz ---------- */
 
   async function submitQuiz() {
-    if (submitting) return;
+    if (submissionController.current) return;
     if (!quizId) {
       setError("تعذّر حفظ الامتحان. أنشئ امتحاناً جديداً للمحاولة.");
       return;
     }
     setSubmitting(true);
+    const controller = new AbortController();
+    submissionController.current = controller;
+    setGradingProgress(false);
     setSubmissionLocked(true);
     setError(null);
     try {
-      const res = await fetch("/api/quiz/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await submitQuizUntilComplete<QuestionResultData>({
           quizId,
           answers: questions.map((q, idx) => ({
             questionId: q.id,
             answer: answers[idx] || "",
           })),
-        }),
-      });
-      const data = await res.json();
-      if (res.status === 202 || !res.ok) {
-        setError(
-          data.message || "لم يكتمل التصحيح. أعد المحاولة بنفس الإجابات.",
-        );
-        return;
-      }
+        }, controller.signal, () => setGradingProgress(true));
+      if (controller.signal.aborted) return;
       setResultQuestions(data.questions || []);
       const totalEarned = (data.questions || []).reduce(
         (sum: number, q: QuestionResultData) => sum + (q.score ?? 0),
@@ -216,10 +213,11 @@ export default function QuizPage() {
       });
       setSubmitted(true);
       fireConfettiBurst();
-    } catch {
-      setError("تعذّر الاتصال. أعد المحاولة؛ لن يُخصم رصيد إضافي للتصحيح.");
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "تعذّر الاتصال. أعد المحاولة؛ لن يُخصم رصيد إضافي للتصحيح.");
     } finally {
-      setSubmitting(false);
+      if (submissionController.current === controller) submissionController.current = null;
+      if (!controller.signal.aborted) setSubmitting(false);
     }
   }
 
@@ -586,7 +584,8 @@ export default function QuizPage() {
                   {error}
                 </p>
               )}
-              {submissionLocked && !submitted && quizId && (
+              {submitting && gradingProgress && <p role="status" className="mb-4 text-text-secondary">جاري متابعة التصحيح تلقائياً. إجاباتك محفوظة؛ قد يستغرق الامتحان الطويل بضع دقائق.</p>}
+              {submissionLocked && !submitted && !submitting && quizId && (
                 <Link
                   className="block mb-4 text-primary-400 underline"
                   href={`/quiz/${quizId}`}

@@ -64,7 +64,9 @@ export default function QuestionResult({
     <div className="glass rounded-2xl p-6 mb-4">
       {/* Question header with result indicator */}
       <div className="flex items-start gap-3 mb-4">
-        <ResultIndicator isCorrect={isCorrect} isPartial={isPartial} />
+        {!isMCQ && score === null
+          ? <span className="text-text-muted text-sm shrink-0" aria-label="الدرجة غير متاحة">—</span>
+          : <ResultIndicator isCorrect={isCorrect} isPartial={isPartial} />}
         <div className="flex-1 font-bold text-text-primary">
           <MathMarkdown
             content={`${orderNum}. ${question}`}
@@ -75,6 +77,7 @@ export default function QuestionResult({
         {!isMCQ && score !== null && (
           <ScoreBadge score={score} maxScore={maxScore} />
         )}
+        {!isMCQ && score === null && <span className="text-text-muted text-xs shrink-0">الدرجة غير متاحة</span>}
       </div>
 
       {/* MCQ: option highlighting */}
