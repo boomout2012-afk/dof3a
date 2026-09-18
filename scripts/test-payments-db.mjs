@@ -2,6 +2,7 @@
  * Start a local PostgreSQL instance, then run:
  * PAYMENT_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55439/postgres node scripts/test-payments-db.mjs
  */
+import assert from 'node:assert/strict';
 import { Client } from 'pg';
 import { readFile } from 'node:fs/promises';
 import { runPaymentDatabaseTests } from './test-payments-db-cases.mjs';
@@ -69,9 +70,30 @@ try {
     GRANT SELECT ON auth.users TO service_role;
   `);
   await db.query(await readFile(new URL('../supabase/migrations/20260918100437_usage_and_grading.sql', import.meta.url), 'utf8'));
+  const usageNames = ['check_and_increment_usage', 'get_usage_summary', 'reserve_quiz_generation'];
+  const implementationRows = schema => db.query(`
+    SELECT p.oid,p.proname,p.proowner,p.prosrc,p.proconfig,p.proargnames,p.proargtypes::text,
+      p.proallargtypes,p.proargmodes,p.prorettype,p.proretset,p.prosecdef
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname=$1 AND p.proname=ANY($2) ORDER BY p.proname`, [schema, usageNames]);
+  const implementationsBefore = (await implementationRows('public')).rows;
+  assert.equal(implementationsBefore.length, 3);
+  const entitlementBefore = (await db.query("SELECT oid,proacl,prosrc FROM pg_proc WHERE oid='public.effective_usage_limit(uuid,text)'::regprocedure")).rows;
+  const tablesBefore = (await db.query("SELECT c.oid,c.relacl,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' ORDER BY c.oid")).rows;
+  const privateUsageSql = await readFile(new URL('../supabase/migrations/20260918170931_isolate_authenticated_usage_implementations.sql', import.meta.url), 'utf8');
+  await db.query(privateUsageSql);
+  assert.deepEqual((await implementationRows('app_private')).rows, implementationsBefore, 'Moving implementations must preserve OIDs, bodies, guards and signatures');
+  const wrappersBeforeRepeat = (await implementationRows('public')).rows;
+  assert(wrappersBeforeRepeat.every(row => !row.prosecdef));
+  await db.query(privateUsageSql);
+  assert.deepEqual((await implementationRows('public')).rows, wrappersBeforeRepeat, 'Repeat application must preserve wrapper identity and behavior');
+  assert.deepEqual((await implementationRows('app_private')).rows, implementationsBefore);
+  assert.deepEqual((await db.query("SELECT oid,proacl,prosrc FROM pg_proc WHERE oid='public.effective_usage_limit(uuid,text)'::regprocedure")).rows, entitlementBefore, 'Server-only entitlement helper remains unchanged');
+  assert.deepEqual((await db.query("SELECT c.oid,c.relacl,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' ORDER BY c.oid")).rows, tablesBefore, 'Table ACLs and RLS remain unchanged');
+  await db.query(await readFile(new URL('../supabase/tests/private-usage-functions.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../supabase/tests/usage-grading.sql', import.meta.url), 'utf8'));
   await runUsageConcurrencyTests(parsed.href);
-  console.log('Migration 003 and usage/grading database assertions passed.');
+  console.log('Usage/grading and private implementation checks passed: preserved OIDs/bodies/signatures, repeated migration, public invoker/private definer permissions, ownership guards, quota atomicity and concurrency.');
   await runTriggerSecurityTests(db);
   passed = true;
 } finally {
