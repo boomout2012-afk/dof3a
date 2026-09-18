@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { runPaymentDatabaseTests } from './test-payments-db-cases.mjs';
 import { runUsageConcurrencyTests } from './test-usage-grading-db-cases.mjs';
 import { runAdminTests } from './test-admin-db.mjs';
+import { runTriggerSecurityTests } from './test-trigger-security-db.mjs';
 
 const connectionString = process.env.PAYMENT_TEST_DATABASE_URL || 'postgresql://postgres@127.0.0.1:55439/postgres';
 const parsed = new URL(connectionString);
@@ -49,6 +50,9 @@ try {
   await db.query(await readFile(new URL('../supabase/migrations/002_receipt_payments.sql', import.meta.url), 'utf8'));
   console.log(`Migration 002 applied to disposable ${database}`);
   await runPaymentDatabaseTests(parsed.href);
+  // The existing installation has the admin workspace before quiz migration 003.
+  // Exercise that rollout order, including the additive authority correction.
+  await runAdminTests(db);
   // Reproduce the pre-existing quiz tables, then apply the usage/grading migration.
   await db.query(`
     CREATE TABLE public.quizzes(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users(id),subject_id uuid,
@@ -68,7 +72,7 @@ try {
   await db.query(await readFile(new URL('../supabase/tests/usage-grading.sql', import.meta.url), 'utf8'));
   await runUsageConcurrencyTests(parsed.href);
   console.log('Migration 003 and usage/grading database assertions passed.');
-  await runAdminTests(db);
+  await runTriggerSecurityTests(db);
   passed = true;
 } finally {
   await db?.end();

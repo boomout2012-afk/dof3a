@@ -88,9 +88,11 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Verify the signature using cached public signing keys where supported.
+  // Supabase falls back to server verification for legacy symmetric tokens.
+  // API handlers still use getUser and recheck current database permissions.
+  const { data, error: claimsError } = await supabase.auth.getClaims();
+  const user = !claimsError && data?.claims?.sub;
 
   // Protected routes
   const protectedPaths = [
@@ -101,6 +103,8 @@ export async function middleware(request: NextRequest) {
     "/exams",
     "/progress",
     "/billing",
+    "/settings",
+    "/onboarding",
     "/admin",
   ];
   const isProtected = protectedPaths.some((path) =>
@@ -119,7 +123,10 @@ export async function middleware(request: NextRequest) {
         getAdminPaymentSection(request.nextUrl.searchParams.get("section")),
       );
     }
-    return NextResponse.redirect(url);
+    const response = NextResponse.redirect(url);
+    for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 
   // Redirect logged-in users away from auth pages
@@ -129,13 +136,27 @@ export async function middleware(request: NextRequest) {
   );
 
   if (isAuthPage && user) {
+    // A signed token can outlive its remote session. Confirm the user before
+    // redirecting away from login, otherwise /auth/resolve can send the same
+    // stale cookie straight back here and exhaust the auth rate limit.
+    try {
+      const { data: verified, error } = await supabase.auth.getUser();
+      if (error || !verified.user) return supabaseResponse;
+    } catch {
+      return supabaseResponse;
+    } finally {
+      supabaseResponse.headers.set("Cache-Control", "private, no-store");
+    }
     const destination =
       "/auth/resolve?" +
       new URLSearchParams({
         next: request.nextUrl.searchParams.get("next") || "",
         section: request.nextUrl.searchParams.get("section") || "",
       });
-    return NextResponse.redirect(new URL(destination, request.url));
+    const response = NextResponse.redirect(new URL(destination, request.url));
+    for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 
   return supabaseResponse;

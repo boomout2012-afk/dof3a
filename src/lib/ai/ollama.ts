@@ -97,11 +97,14 @@ export class OllamaProvider implements AIProvider {
     const responseBody = res.body;
     const adaptedStream = (async function* () {
       let receivedText = false;
+      let completed = false;
       for await (const event of readStreamEvents<{
         message?: { content?: string };
         error?: string;
+        done?: boolean;
       }>(responseBody, "ndjson")) {
         if (event.error) throw new Error("OllamaProvider: Generation failed.");
+        if (event.done === true) completed = true;
         const content = event.message?.content;
         if (content) {
           receivedText = true;
@@ -110,6 +113,7 @@ export class OllamaProvider implements AIProvider {
       }
       if (!receivedText)
         throw new Error("OllamaProvider: No text returned by the model.");
+      if (!completed) throw new Error("OllamaProvider: Response stream incomplete.");
     })();
 
     return adaptedStream;

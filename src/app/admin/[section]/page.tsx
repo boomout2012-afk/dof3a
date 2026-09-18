@@ -5,6 +5,7 @@ import { Students } from "@/components/admin/Students";
 import { AdminAccount } from "@/components/admin/Account";
 import { AdminAudit } from "@/components/admin/Audit";
 import { AdminPaymentsWorkspace } from "@/components/payments/AdminPaymentsWorkspace";
+import { AdminPageData } from "@/components/admin/PageData";
 export default async function Page(props: {
   params: Promise<{ section: string }>;
 }) {
@@ -18,15 +19,15 @@ export default async function Page(props: {
     );
   switch (params.section) {
     case "students":
-      return <Students />;
+      return <AdminPageData section="students"><Students /></AdminPageData>;
     case "account":
       return <AdminAccount />;
     case "audit":
-      return <AdminAudit />;
+      return <AdminPageData section="audit"><AdminAudit /></AdminPageData>;
     case "plans":
-      return <AdminPaymentsWorkspace sectionOverride="plans" />;
+      return <AdminPageData section="plans" payment><AdminPaymentsWorkspace sectionOverride="plans" /></AdminPageData>;
     case "banks":
-      return <AdminPaymentsWorkspace sectionOverride="banks" />;
+      return <AdminPageData section="banks" payment><AdminPaymentsWorkspace sectionOverride="banks" /></AdminPageData>;
     default:
       notFound();
   }

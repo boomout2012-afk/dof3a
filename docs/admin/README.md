@@ -1,5 +1,9 @@
 # Administration workspace
 
+Current release status: [18 September integration and deployment](../releases/2026-09-18-collaborator-integration.md).
+The activation notes below retain their original date; migration 003 and the two
+authority/trigger corrections are now applied in the connected database.
+
 Administrators sign in through the normal login page and are resolved to `/admin`.
 The admin layout checks membership on the server. Student pages redirect staff
 to administration; `/dashboard?preview=student` explicitly enables a student preview.
@@ -19,9 +23,11 @@ There are only two administrator roles:
 The team/permissions page and its API have been removed. There is no content-only
 role or in-app role editor. `admin_memberships` is the server-side authority;
 existing payment administrators retain payment/student access. Role assignments
-are maintained directly in Supabase by the project administrator, keeping
-`payment_admins` synchronized for the existing payments module. Signup metadata
-cannot assign roles. The designated main administrator is zoomout2016@gmail.com.
+are maintained directly in Supabase by the project administrator. With the
+authority hardening migration below, payment actions also use membership: a stale
+`payment_admins` row cannot preserve revoked access, and a current member does not
+need a duplicate legacy row. Signup metadata cannot assign roles. The designated
+main administrator is zoomout2016@gmail.com.
 
 ## Activate against the connected Supabase project
 
@@ -30,14 +36,62 @@ The additive migration requires existing migration 002 and the profiles table. I
 1. Run `npx supabase login` locally. Do not paste the token into chat or commit it.
 2. Run `node scripts/setup-admin-workspace.mjs CONFIRMED_OWNER_EMAIL` with the
    existing account designated as owner. The helper checks whether the schema
-   exists, applies `20260917150815_admin_workspace.sql` when needed, assigns that
-   owner, synchronizes payment access, and reads back the result.
+   exists, applies `20260917150815_admin_workspace.sql` when needed, reapplies the
+   idempotent authority hardening migration, assigns that owner, keeps legacy
+   payment access compatible, and reads back the result.
 3. Sign in again and open `/admin`. No deployment or Git push is performed.
 
 If CLI access is unavailable, the helper prepares `.bg-shell/admin-activation.sql`
 before invoking the CLI. A project owner can run that file in Supabase SQL Editor.
 Do not rerun an old generated file after its migration has already been applied;
 rerun the helper to regenerate only the still-needed steps.
+
+## Database hardening and release order
+
+Apply `20260918093816_harden_admin_authority.sql` after the administration workspace
+migration. It does not assign, delete or change any administrator role, plan, bank
+account or financial record. It removes inherited write/truncate privileges from
+the two admin tables and makes payment SQL authorization read `admin_memberships`.
+The server role retains SELECT and its explicitly permitted RPCs. Anonymous and
+authenticated clients have no direct access to admin tables or admin RPCs.
+
+The original migration is preserved because it has already been applied. Hosted
+Supabase can give newly created tables broad service-role permissions through
+default privileges; granting SELECT alone does not remove those permissions.
+The additive correction explicitly revokes them before granting SELECT.
+
+SQL Editor and `supabase db query` execution do not register migration history.
+For an installation activated that way, verify the actual schema and reconcile
+the corresponding migration history before using `supabase db push`; otherwise
+the CLI may try to create tables that already exist. Do not mark an unapplied
+migration as applied. Release the separate quiz/usage migration 003 with the
+compatible application using the [payment release procedure](../payments/README.md).
+
+Read-only preflight on 18 September 2026 confirmed `admin_memberships` exists in
+the connected project while history version `20260917150815` is absent. Verify
+the existing administration schema and repair that history entry during release;
+do not rerun its original `CREATE TABLE` migration. Migration 003 was also absent
+from history in that preflight and must not be marked applied without execution.
+
+Local regression verification includes Supabase-style default table grants,
+denied service-role INSERT/UPDATE/DELETE/TRUNCATE, immutable populated audit rows,
+an active owner with no legacy row, a revoked member with a stale legacy row, and
+anonymous/authenticated table and RPC denial. The full disposable database suite
+also runs the 99 payment assertions and migration 003 usage/grading concurrency
+checks. These local checks do not apply any live database changes.
+
+## Trigger function execution
+
+`20260918094707_restrict_trigger_function_execution.sql` conditionally removes
+PUBLIC, `anon` and `authenticated` EXECUTE from the existing zero-argument
+`handle_new_user()` and `rls_auto_enable()` trigger functions. It preserves their
+definitions, trigger attachments, owners and existing service-role grants. It
+does not change other function permissions or password-protection settings.
+
+The disposable database suite proves direct calls are denied while an existing
+signup trigger still creates its profile and the existing DDL event trigger still
+enables RLS on a new table. Both operations run as a role without function EXECUTE.
+The migration also succeeds when the functions are absent and when applied again.
 
 ## Study content
 

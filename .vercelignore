@@ -5,3 +5,17 @@ scripts/
 *.ipynb
 .gdrive-token.json
 credentials.json
+.artifacts/
+.bg-shell/
+.claude/
+.planning/
+.git/
+.next/
+node_modules/
+.env*
+.embed-query.json
+50%
+*.docx
+~$*
+credentials*.json
+supabase/.temp/

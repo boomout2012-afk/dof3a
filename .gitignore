@@ -71,3 +71,13 @@ tmp/
 .gsd-id
 .bg-shell/
 .artifacts/
+
+# Local credentials and generated workspace files (never commit)
+/.gdrive-token.json
+/scripts/credentials*.json
+/.claude/settings.local.json
+/.claude/worktrees/
+/supabase/.temp/
+~$*
+/.embed-query.json
+/50%

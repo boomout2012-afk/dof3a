@@ -4,8 +4,8 @@ milestone: v1.1
 milestone_name: Exam Alignment & Past Papers
 status: defining_requirements
 stopped_at: Milestone v1.1 started
-last_updated: "2026-09-17"
-last_activity: 2026-09-17 -- Receipt payment quick task implemented; release configuration pending
+last_updated: "2026-09-18"
+last_activity: 2026-09-18 -- Collaborator work pulled, reviewed and deployed with usage/grading and admin hardening migrations
 progress:
   total_phases: 0
   completed_phases: 0

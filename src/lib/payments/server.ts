@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireAuth } from "@/lib/auth/require-auth";
+import { getAdminRole } from "@/lib/admin/roles";
 
 export class PaymentError extends Error {
   constructor(public code: string, public status = 400, public publicMessage = "تعذر تنفيذ الطلب. راجع البيانات وحاول مجدداً.") { super(code); }
@@ -32,9 +33,8 @@ export function checkQuery(error: unknown): void {
 }
 
 export async function isPaymentAdmin(db: SupabaseClient, userId: string): Promise<boolean> {
-  const { data, error } = await db.from("payment_admins").select("user_id").eq("user_id", userId).maybeSingle();
-  checkQuery(error);
-  return Boolean(data);
+  const role = await getAdminRole(db, userId);
+  return role === "owner" || role === "payments";
 }
 
 export function assertSameOrigin(req: NextRequest): void {

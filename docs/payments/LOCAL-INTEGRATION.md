@@ -1,5 +1,9 @@
 # Local integration — 17 September 2026
 
+Historical integration record. Migration 003 was applied and the reviewed changes
+were deployed on 18 September; see the [release record](../releases/2026-09-18-collaborator-integration.md)
+for current state and hosted migration mappings.
+
 Merged `origin/feature/receipt-payments` at `ea34a0b` into the local student redesign.
 The existing colors, responsive navigation, authentication design, and Dof3a logo
 are preserved. Billing is linked from the dashboard and account navigation; payment

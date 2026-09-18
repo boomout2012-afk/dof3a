@@ -1,5 +1,5 @@
 "use client";
-import { useState, createContext, useContext, type ReactNode } from "react";
+import { useState, useEffect, useRef, createContext, useContext, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -101,8 +101,42 @@ export function AdminFrame({
   const params = useSearchParams();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [mobile, setMobile] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const mobileDialog = useRef<HTMLDialogElement>(null);
+  const section = params.get("section");
+
+  useEffect(() => {
+    const breakpoint = window.matchMedia("(max-width: 760px)");
+    const sync = () => {
+      setMobile(breakpoint.matches);
+      setOpen(false);
+    };
+    sync();
+    breakpoint.addEventListener("change", sync);
+    return () => breakpoint.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => { setOpen(false); }, [pathname, section]);
+
+  useEffect(() => {
+    const dialog = mobileDialog.current;
+    if (!mobile || !open || !dialog) return;
+    const opener = menuButton.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    // The native modal keeps the rest of the page inert and contains focus.
+    dialog.showModal();
+    closeButton.current?.focus();
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+      if (opener?.getClientRects().length) opener.focus();
+    };
+  }, [mobile, open]);
   async function signOut() {
     setBusy(true);
     const result = await createClient().auth.signOut({ scope: "local" });
@@ -119,16 +153,8 @@ export function AdminFrame({
       ? pathname === "/admin/payments" &&
         (params.get("section") || "orders") === href.split("=")[1]
       : pathname === href;
-  return (
-    <Identity.Provider value={{ role, email, name }}>
-      <div className="admin-layout" dir="rtl">
-        <a
-          href="#admin-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:right-2 focus:z-50 focus:bg-bg-card focus:p-3"
-        >
-          انتقل إلى المحتوى
-        </a>
-        <aside className={`admin-sidebar ${open ? "is-open" : ""}`}>
+  const navigation = (
+    <>
           <Link
             href="/admin"
             className="flex items-center gap-3 mb-8"
@@ -163,21 +189,70 @@ export function AdminFrame({
               مساحة لإدارة دفعة ومتابعة ما يحتاج انتباهك.
             </p>
           </div>
-        </aside>
-        {open && (
-          <button
-            className="admin-scrim"
-            aria-label="إغلاق القائمة"
-            onClick={() => setOpen(false)}
-          />
-        )}
+    </>
+  );
+  return (
+    <Identity.Provider value={{ role, email, name }}>
+      <div className="admin-layout" dir="rtl">
+        <a
+          href="#admin-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:right-2 focus:z-50 focus:bg-bg-card focus:p-3"
+        >
+          انتقل إلى المحتوى
+        </a>
+        {mobile ? open && (
+          <dialog
+            ref={mobileDialog}
+            id="admin-navigation"
+            aria-label="قائمة الإدارة"
+            aria-modal="true"
+            className="admin-sidebar is-open m-0 max-h-none max-w-full text-text-primary backdrop:bg-black/50"
+            onCancel={(event) => { event.preventDefault(); setOpen(false); }}
+            onKeyDown={(event) => {
+              if (event.key !== "Tab") return;
+              const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+                'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+              )).filter((element) => element.getClientRects().length > 0);
+              const first = controls[0];
+              const last = controls[controls.length - 1];
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+              }
+            }}
+            onClick={(event) => {
+              if (event.target !== event.currentTarget) return;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              if (event.clientX < bounds.left || event.clientX > bounds.right ||
+                  event.clientY < bounds.top || event.clientY > bounds.bottom) setOpen(false);
+            }}
+          >
+            <button
+              ref={closeButton}
+              type="button"
+              aria-label="إغلاق قائمة الإدارة"
+              onClick={() => setOpen(false)}
+              className="mb-3 self-end rounded-xl p-3 hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-400"
+            >
+              <X aria-hidden="true" size={20} />
+            </button>
+            {navigation}
+          </dialog>
+        ) : <aside id="admin-navigation" className="admin-sidebar">{navigation}</aside>}
         <div className="admin-body">
           <header className="admin-topbar">
             <div className="flex items-center gap-3">
               <button
+                ref={menuButton}
+                type="button"
                 className="admin-menu-button"
                 aria-label="قائمة الإدارة"
                 aria-expanded={open}
+                aria-controls="admin-navigation"
+                aria-haspopup="dialog"
                 onClick={() => setOpen(!open)}
               >
                 {open ? <X /> : <Menu />}

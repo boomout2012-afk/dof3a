@@ -2,28 +2,15 @@ import "server-only";
 import { requireAuth } from "@/lib/auth/require-auth";
 import {
   createPaymentServiceClient,
-  isPaymentAdmin,
   PaymentError,
   assertSameOrigin,
 } from "@/lib/payments/server";
-import { canAccess, type AdminRole, type AdminArea } from "./permissions";
+import { canAccess, type AdminArea } from "./permissions";
+import { getAdminRole } from "./roles";
+export { getAdminRole } from "./roles";
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 
-export async function getAdminRole(
-  db: ReturnType<typeof createPaymentServiceClient>,
-  userId: string,
-): Promise<AdminRole | null> {
-  const { data, error } = await db
-    .from("admin_memberships")
-    .select("role")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error && !["PGRST205", "42P01"].includes(error.code))
-    throw new PaymentError("admin_unavailable", 503);
-  if (data && ["owner", "payments"].includes(data.role)) return data.role;
-  return (await isPaymentAdmin(db, userId)) ? "payments" : null;
-}
 export async function adminSession() {
   const auth = await requireAuth();
   if (auth.error) return null;

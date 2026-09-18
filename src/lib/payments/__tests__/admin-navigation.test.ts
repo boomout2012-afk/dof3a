@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const auth = vi.hoisted(() => ({ getUser: vi.fn(), session: vi.fn() }));
+const auth = vi.hoisted(() => ({ getUser: vi.fn(), getClaims: vi.fn(), session: vi.fn() }));
 vi.mock("@/lib/admin/server", () => ({ adminSession: auth.session }));
 vi.mock("@supabase/ssr", () => ({ createServerClient: () => ({ auth }) }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: () => ({ limited: false }) }));
@@ -19,6 +19,10 @@ const sections = ["orders", "statements", "settings", "audit"] as const;
 
 beforeEach(() => {
   auth.getUser.mockResolvedValue({ data: { user: null } });
+  auth.getClaims.mockImplementation(async () => {
+    const { data } = await auth.getUser();
+    return { data: { claims: data.user ? { sub: data.user.id } : null }, error: null };
+  });
   auth.session.mockResolvedValue({ role: null });
 });
 
@@ -162,6 +166,17 @@ describe("payment admin login redirects", () => {
 });
 
 describe("role-aware destinations", () => {
+  it("ends the login redirect chain when a locally valid session cannot be verified remotely", async () => {
+    auth.session.mockResolvedValue(null);
+    auth.getClaims.mockResolvedValue({ data: { claims: { sub: "synthetic-user" } }, error: null });
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: { message: "session unavailable" } });
+    const resolution = await resolveLogin(new NextRequest(`${ORIGIN}/auth/resolve`));
+    const login = new URL(resolution.headers.get("location")!);
+    expect(login.pathname).toBe("/auth/login");
+    const response = await middleware(new NextRequest(login));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+  });
   it.each(["/admin/team", "/admin/content", "/admin/audit"])(
     "does not send payments staff to %s",
     async (next) => {

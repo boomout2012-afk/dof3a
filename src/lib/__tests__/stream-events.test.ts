@@ -13,6 +13,12 @@ function stream(text: string, size: number) {
 }
 
 describe("chat event transport", () => {
+  it.each(["\n", "\r\n", "\r"])("joins SSE data lines within an event with newline %j", async (newline) => {
+    const source = [": keepalive", "event: message", 'data: {"type": "text",', 'data: "text": "Hello"}', "", 'data: {"type":"done"}', "", ""].join(newline);
+    const result = [];
+    for await (const event of readStreamEvents(stream(source, 1))) result.push(event);
+    expect(result).toEqual([{ type: "text", text: "Hello" }, { type: "done" }]);
+  });
   it("preserves split NDJSON from the local AI provider", async () => {
     const events = [{ message: { content: "مرحبا" } }, { done: true }];
     const result = [];

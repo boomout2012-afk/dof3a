@@ -1,16 +1,19 @@
 import { Suspense } from "react";
 import { AdminPaymentsWorkspace } from "@/components/payments/AdminPaymentsWorkspace";
 import { PaymentLoading } from "@/components/payments/ui";
-import { adminPageSession as adminSession } from "@/lib/admin/page-session";
-import { canAccess } from "@/lib/admin/permissions";
+import { AdminPageData } from "@/components/admin/PageData";
+import { getAdminPaymentSection } from "@/lib/payments/admin-navigation";
 
-export default async function AdminPaymentsPage() {
-  const session = await adminSession();
-  if (!canAccess(session?.role || null, "payments"))
-    return <p className="p-8">هذا القسم متاح لمسؤولي المدفوعات فقط.</p>;
+export default async function AdminPaymentsPage({ searchParams }: {
+  searchParams: Promise<{ section?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const section = getAdminPaymentSection(typeof params.section === "string" ? params.section : null);
   return (
     <Suspense fallback={<PaymentLoading />}>
-      <AdminPaymentsWorkspace />
+      <AdminPageData section={section} payment>
+        <AdminPaymentsWorkspace />
+      </AdminPageData>
     </Suspense>
   );
 }
