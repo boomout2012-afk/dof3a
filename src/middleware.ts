@@ -136,6 +136,17 @@ export async function middleware(request: NextRequest) {
   );
 
   if (isAuthPage && user) {
+    // A signed token can outlive its remote session. Confirm the user before
+    // redirecting away from login, otherwise /auth/resolve can send the same
+    // stale cookie straight back here and exhaust the auth rate limit.
+    try {
+      const { data: verified, error } = await supabase.auth.getUser();
+      if (error || !verified.user) return supabaseResponse;
+    } catch {
+      return supabaseResponse;
+    } finally {
+      supabaseResponse.headers.set("Cache-Control", "private, no-store");
+    }
     const destination =
       "/auth/resolve?" +
       new URLSearchParams({
