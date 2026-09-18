@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useAdminInitialData } from "./InitialData";
 import PageHeading from "@/components/PageHeading";
 import { ActionButton, Notice, PaymentLoading } from "@/components/payments/ui";
 export async function adminRequest<T>(
@@ -17,12 +18,16 @@ export async function adminRequest<T>(
   return data;
 }
 export function useAdminData<T>(path: string) {
-  const [data, setData] = useState<T | null>(null);
+  const initialData = useAdminInitialData<T>(path);
+  const initialPath = useRef(initialData === undefined ? null : path);
+  const [data, setData] = useState<T | null>(initialData ?? null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialData === undefined);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => {
+    if (initialPath.current === path && version === 0) return;
+    initialPath.current = null;
     let cancelled = false;
     setLoading(true);
     setError("");

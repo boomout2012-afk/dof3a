@@ -108,4 +108,11 @@ describe("admin API authorization", () => {
     };
     expect(await getAdminRole(db as never, "staff")).toBe("payments");
   });
+  it("does not query legacy roles for ordinary students or revoked staff", async () => {
+    mocks.role.mockResolvedValue({ data: null, error: null });
+    mocks.legacy.mockResolvedValue(true);
+    const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.role }) }) }) };
+    expect(await getAdminRole(db as never, "student")).toBeNull();
+    expect(mocks.legacy).not.toHaveBeenCalled();
+  });
 });
