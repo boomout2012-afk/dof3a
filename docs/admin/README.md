@@ -1,5 +1,9 @@
 # Administration workspace
 
+Current release status: [18 September integration and deployment](../releases/2026-09-18-collaborator-integration.md).
+The activation notes below retain their original date; migration 003 and the two
+authority/trigger corrections are now applied in the connected database.
+
 Administrators sign in through the normal login page and are resolved to `/admin`.
 The admin layout checks membership on the server. Student pages redirect staff
 to administration; `/dashboard?preview=student` explicitly enables a student preview.
