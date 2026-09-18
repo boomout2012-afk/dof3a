@@ -1,10 +1,10 @@
 # Supabase advisor and database maintenance — 18 September 2026
 
-Status: four migrations applied, maintenance completed, and live checks passed.
-The database still emits managed `supautils` configuration warnings. Those have
-not been resolved, and an available database image upgrade has not been started.
-The earlier application checks did not establish that every database warning was
-clear; this report records the wider inspection and its remaining limits.
+Status: four migrations applied, maintenance completed, and the managed database
+image upgraded from `17.6.1.084` to stable `17.6.1.166`. The project is healthy,
+all 26 post-upgrade application checks passed, and the earlier `supautils`
+warnings have not recurred in the inspected post-upgrade logs. The remaining
+advisor findings and the limits of this observation are recorded below.
 
 ## Applied changes
 
@@ -38,7 +38,7 @@ The CLI applied all four migrations. All **17 local migration versions match the
 hosted history**, and the final dry run returned `Remote database is up to date.`
 See the [migration history runbook](../database-migration-history.md).
 
-## Final live checks
+## Pre-upgrade live checks
 
 Snapshot: **18 September 2026, 17:50:51 UTC**. These measurements describe that
 check, rather than a guarantee about later workload or response times.
@@ -94,7 +94,7 @@ and operator class. The standalone index has no owning constraint or dependent
 objects and occupied 16 KiB. Its removal preserves the unique constraint and
 foreign-key lookup coverage while avoiding redundant index write maintenance.
 
-The other 22 unused-index notices have specific purposes:
+The other 22 unused-index notices at the pre-upgrade snapshot have specific purposes:
 
 | Retained indexes | Purpose |
 |---|---|
@@ -113,28 +113,91 @@ restrictive policies, zero client table grants, removal of the redundant index,
 and a valid surviving unique index. Security Info findings fell from ten to zero;
 performance Info findings fell from 23 to 22.
 
-## Remaining PostgreSQL log warnings
+## Managed upgrade and PostgreSQL log warnings
 
 The supplied `supabase_logs.json` contains ten warnings between 17:00:00 and
 17:00:51 UTC: five each for `supautils.hint_roles` and
 `supautils.restrict_extension_versions`. The same warnings were still present in
 live logs at 17:31 UTC, so this is not merely an old export.
 
-The inspected evidence points to a mismatch between managed configuration and the
-installed `supautils` library: those names are absent from `pg_settings`, other
-`supautils` settings originate in `/etc/postgresql-custom/supautils.conf`, and no
-role or database overrides explain them. Reading `pg_file_settings` is denied.
-This is an inference, not a confirmed platform diagnosis. The warning mechanism
+Before the upgrade, the inspected evidence pointed to a mismatch between managed
+configuration and the installed `supautils` library: those names were absent from
+`pg_settings`, other `supautils` settings originated in
+`/etc/postgresql-custom/supautils.conf`, and no
+role or database overrides explained them. Reading `pg_file_settings` was denied.
+This was an inference, not a confirmed platform diagnosis. The warning mechanism
 is visible in [PostgreSQL's configuration code](https://github.com/postgres/postgres/blob/REL_17_STABLE/src/backend/utils/misc/guc.c),
 and the library's settings are defined in [supautils source](https://github.com/supabase/supautils/blob/master/src/supautils.c).
 An application migration or SQL extension update is not an established fix.
 
-The current image is `17.6.1.084`; stable `17.6.1.166` is available. The dashboard
-warns that an upgrade can take the database offline for up to one hour and cannot
-be downgraded. It was not performed; it requires an explicitly approved downtime
-window. An upgrade is not guaranteed to resolve these warnings. Recheck the logs
-afterward, or ask Supabase support to inspect the managed configuration. See
+After explicit approval of the maintenance window, the managed upgrade started
+at **18:01:09 UTC**. The dashboard reported success and the project was
+`ACTIVE_HEALTHY` on image **`17.6.1.166`** by **18:07:03 UTC**, about six minutes
+later. PostgreSQL remains on engine 17 and the stable release channel. No
+application migration was added by this operation. See
 [Supabase's upgrade guidance](https://supabase.com/docs/guides/platform/upgrading).
+
+At **18:08:56 UTC**, both `supautils.hint_roles` and
+`supautils.restrict_extension_versions` were recognized in `pg_settings` and
+sourced from configuration files. PostgreSQL warning logs inspected at
+**18:13 UTC**, filtered from **18:07 UTC** onward, returned no results. The observed
+warning/error entries across the services were the
+intentional security probes: eight API denials (`401`, `403`, `406`) and seven
+PostgreSQL authorization rejections (`42501`) around **18:07:36–18:07:44 UTC**.
+These match the successful negative-access checks, not failed legitimate requests.
+
+Vercel runtime queries covering **18:07:00–18:09:19 UTC**, excluding the planned
+outage, returned zero error clusters, warning/error/fatal entries, or HTTP 5xx
+records. This is a bounded recovery check, not a guarantee about future traffic.
+
+## Post-upgrade verification
+
+The health snapshot at **18:08:12 UTC** reported **10/60 connections** and a
+**98.24% cache hit ratio**. Deadlocks, blocking sessions, idle transactions older
+than 60 seconds, invalid indexes, missing foreign-key index coverage, public
+tables without RLS, missing statistics, and estimated dead rows were all zero.
+The platform had analyzed all 27 public tables during the upgrade. Cache and
+index usage statistics shortly after an upgrade are not directly comparable to
+the earlier warm-instance snapshot.
+
+The catalog check preserved all **17 migration versions**, all **ten restrictive
+policies**, zero client table/column privileges on the server-only tables, and
+the expected execution grants, security modes, and empty search paths of all
+six usage functions.
+
+| Advisor | Errors | Warnings | Informational findings |
+|---|---:|---:|---|
+| Security | 0 | 1 | 0 |
+| Performance | 0 | 0 | 26 unused-index notices after the upgrade |
+
+The security warning remains the Pro-only leaked-password protection feature.
+The project remains on Free. The unused-index count increased from 22 to 26 after
+the upgrade; these notices depend on recorded scans and do not establish a new
+schema defect or justify removing useful indexes. The net increase comprises
+nine newly reported indexes and five no longer reported; all already existed.
+
+| Newly reported unused index | Purpose confirmed from its definition |
+|---|---|
+| `admin_audit_created` | Audit history ordered by creation date |
+| `chunks_embedding_idx` | IVFFlat cosine vector search |
+| `idx_chat_messages_session_id` | Session message lookups and foreign-key checks |
+| `idx_chunks_subject_id` | Curriculum chunks filtered by subject |
+| `idx_quiz_questions_quiz_id` | Quiz question lookups and foreign-key checks |
+| `payment_orders_account_reconciliation` | Account, reconciliation status, and payment-date lookups |
+| `payment_orders_owner_created` | Student payment history |
+| `payment_receipts_owner_created` | Student receipt history |
+| `subscription_grants_entitlements` | Active, unrevoked subscription entitlement lookups |
+
+The five indexes no longer reported were `payment_matches_actor_id_idx`,
+`quiz_generations_user_id_idx`, `subscription_grants_user_id_idx`,
+`idx_chat_sessions_user_id`, and `idx_quizzes_user_id`. None was removed.
+
+All **26 post-upgrade application checks passed**: 15 public-page and anonymous
+API checks, plus 11 authenticated application/database checks using the existing
+owner account. Login succeeded; profile, usage, administrator session, workspace
+overview, and payment reads returned HTTP 200. Private-schema access, cross-user
+RPC calls, anonymous RPC calls, and direct unauthorized admin RPC execution were
+rejected as intended.
 
 ## Verification
 
@@ -158,6 +221,6 @@ afterward, or ask Supabase support to inspect the managed configuration. See
   execution rejection (`42501`), and denied unauthorized admin RPC execution.
   Five web endpoints returned HTTP 200.
 
-No payment activation or subscription price change was made. Remaining work is
-the managed configuration warning investigation and the optional paid
-leaked-password protection feature, not another pending application migration.
+No payment activation or subscription price change was made. No application
+migration remains pending. The remaining advisory work is representative-workload
+review of unused indexes and the optional paid leaked-password protection feature.
