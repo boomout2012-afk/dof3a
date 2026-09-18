@@ -252,6 +252,13 @@ describe("payment route authorization and request boundaries", () => {
 });
 
 describe("receipt processing through the student API", () => {
+  it("uses the immutable receipt submission time for a delayed processing retry", async () => {
+    const db = databaseFixture();
+    vi.setSystemTime(new Date("2026-09-17T12:00:00Z"));
+    boundary.extractReceipt.mockResolvedValue({ ...evidence, date: "14/09/2026", time: "12:01:00" });
+    expect((await studentPost(post({ action: "process_receipt", receiptId: RECEIPT_ID }))).status).toBe(200);
+    expect(db.rpc).toHaveBeenCalledWith("payment_finish_receipt", expect.objectContaining({ p_accept: true, p_reasons: [] }));
+  });
   it("uses extracted matching fields and the lease token to request a single atomic acceptance", async () => {
     const db = databaseFixture();
     const response = await studentPost(post({ action: "process_receipt", receiptId: RECEIPT_ID }));

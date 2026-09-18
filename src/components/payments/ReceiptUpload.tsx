@@ -36,6 +36,7 @@ export function ReceiptUpload({ orderId, onComplete }: { orderId: string; onComp
   }
 
   return <form onSubmit={submit} className="space-y-4">
+    <p className="text-sm leading-7 text-text-secondary">يمكنك رفع إيصال تحويل أُجري خلال آخر 72 ساعة (3 أيام)، حتى لو كان التحويل قبل إنشاء هذا الطلب. ارفع الإيصال قبل انتهاء مهلة الطلب.</p>
     <label className="block rounded-xl border border-dashed border-primary-500/40 bg-primary-500/5 p-4 focus-within:ring-2 focus-within:ring-primary-500">
       <span className="mb-2 flex items-center gap-2 text-sm font-medium text-text-primary"><ImagePlus aria-hidden="true" className="h-5 w-5 text-primary-400" />صورة إيصال التحويل الأصلية</span>
       <span className="mb-3 block text-xs leading-6 text-text-secondary">أظهر رقم العملية، الحساب المستلم، المبلغ والتاريخ بوضوح. JPEG أو PNG، حتى 5 ميغابايت.</span>

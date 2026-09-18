@@ -119,33 +119,27 @@ export class OllamaProvider implements AIProvider {
     return adaptedStream;
   }
 
-  /**
-   * Generate a JSON response by extracting the first JSON structure from
-   * the model's text output. The schema parameter is advisory — Ollama
-   * doesn't support structured outputs natively.
-   */
+  /** Generate schema-constrained JSON using Ollama's native format parameter. */
   async generateJSON<T>(
     prompt: string,
     schema: Record<string, unknown>,
     systemPrompt?: string,
   ): Promise<T> {
-    void schema;
-
-    const text = await this.generateText(prompt, systemPrompt);
-    const jsonMatch = text.match(/[\[{][\s\S]*[\]}]/);
-    if (!jsonMatch) {
-      throw new Error(
-        "OllamaProvider: Failed to extract JSON from model response. " +
-          "The model returned text that does not contain a valid JSON structure.",
-      );
-    }
+    const messages: { role: string; content: string }[] = [];
+    if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+    messages.push({ role: "user", content: prompt });
+    const res = await ollamaFetch(`${this.baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: this.model, messages, stream: false, format: schema }),
+    });
+    const data = await res.json();
+    if (data.error || data.done === false || (data.done_reason && data.done_reason !== "stop"))
+      throw new Error("OllamaProvider: Response incomplete or failed.");
     try {
-      return JSON.parse(jsonMatch[0]);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(
-        `OllamaProvider: Malformed JSON in model response — ${message}`,
-      );
+      return JSON.parse(data.message?.content) as T;
+    } catch {
+      throw new Error("OllamaProvider: Malformed JSON in model response.");
     }
   }
 

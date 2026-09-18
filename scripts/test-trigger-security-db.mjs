@@ -6,7 +6,7 @@ export async function runTriggerSecurityTests(db) {
   const database = (await db.query('SELECT current_database() AS name')).rows[0].name;
   assert.match(database, /^payments_test_/, 'trigger fixtures require the disposable payment database');
   const migration = await readFile(new URL(
-    '../supabase/migrations/20260918094707_restrict_trigger_function_execution.sql', import.meta.url,
+    '../supabase/migrations/20260918100502_restrict_trigger_function_execution.sql', import.meta.url,
   ), 'utf8');
 
   // A database without either optional function must also accept the migration.

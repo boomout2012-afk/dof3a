@@ -122,27 +122,17 @@ export class GeminiProvider implements AIProvider {
     schema: Record<string, unknown>,
     systemPrompt?: string,
   ): Promise<T> {
-    void schema;
-
-    let text = await this.generateText(prompt, systemPrompt);
-    // Strip markdown code fences if present
-    const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (fenceMatch) text = fenceMatch[1];
-
-    const jsonMatch = text.match(/[\[{][\s\S]*[\]}]/);
-    if (!jsonMatch) {
-      throw new Error(
-        "GeminiProvider: Failed to extract JSON from model response. " +
-          "The model returned text that does not contain a valid JSON structure.",
-      );
-    }
+    const body: Record<string, unknown> = {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema },
+    };
+    if (systemPrompt) body.systemInstruction = { parts: [{ text: systemPrompt }] };
+    const res = await this.geminiRequest(`models/${this.model}:generateContent`, body);
+    const text = responseText(await res.json());
     try {
-      return JSON.parse(jsonMatch[0]);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(
-        `GeminiProvider: Malformed JSON in model response — ${message}`,
-      );
+      return JSON.parse(text) as T;
+    } catch {
+      throw new Error("GeminiProvider: Malformed JSON in model response.");
     }
   }
 

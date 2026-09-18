@@ -1,6 +1,8 @@
 # Administration workspace
 
 Current release status: [18 September integration and deployment](../releases/2026-09-18-collaborator-integration.md).
+Canonical migration filenames and the verified history repair are documented in
+[Supabase migration history](../database-migration-history.md).
 The activation notes below retain their original date; migration 003 and the two
 authority/trigger corrections are now applied in the connected database.
 
@@ -48,7 +50,7 @@ rerun the helper to regenerate only the still-needed steps.
 
 ## Database hardening and release order
 
-Apply `20260918093816_harden_admin_authority.sql` after the administration workspace
+Apply `20260918100448_harden_admin_authority.sql` after the administration workspace
 migration. It does not assign, delete or change any administrator role, plan, bank
 account or financial record. It removes inherited write/truncate privileges from
 the two admin tables and makes payment SQL authorization read `admin_memberships`.
@@ -67,11 +69,11 @@ the CLI may try to create tables that already exist. Do not mark an unapplied
 migration as applied. Release the separate quiz/usage migration 003 with the
 compatible application using the [payment release procedure](../payments/README.md).
 
-Read-only preflight on 18 September 2026 confirmed `admin_memberships` exists in
-the connected project while history version `20260917150815` is absent. Verify
-the existing administration schema and repair that history entry during release;
-do not rerun its original `CREATE TABLE` migration. Migration 003 was also absent
-from history in that preflight and must not be marked applied without execution.
+The earlier preflight found the administration schema without its history entry.
+The later baseline review verified the complete live schema and all three admin
+RPC bodies before preparing the history-only repair. Follow the linked runbook;
+do not rerun the original `CREATE TABLE` migration. The usage/grading migration is
+already recorded under canonical version `20260918100437`.
 
 Local regression verification includes Supabase-style default table grants,
 denied service-role INSERT/UPDATE/DELETE/TRUNCATE, immutable populated audit rows,
@@ -82,7 +84,7 @@ checks. These local checks do not apply any live database changes.
 
 ## Trigger function execution
 
-`20260918094707_restrict_trigger_function_execution.sql` conditionally removes
+`20260918100502_restrict_trigger_function_execution.sql` conditionally removes
 PUBLIC, `anon` and `authenticated` EXECUTE from the existing zero-argument
 `handle_new_user()` and `rls_auto_enable()` trigger functions. It preserves their
 definitions, trigger attachments, owners and existing service-role grants. It

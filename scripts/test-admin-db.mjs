@@ -17,7 +17,7 @@ export async function runAdminTests(db) {
     ),
   );
   const hardening = await readFile(new URL(
-    "../supabase/migrations/20260918093816_harden_admin_authority.sql", import.meta.url,
+    "../supabase/migrations/20260918100448_harden_admin_authority.sql", import.meta.url,
   ), "utf8");
   await db.query(hardening);
   const owner = "80000000-0000-4000-8000-000000000001",

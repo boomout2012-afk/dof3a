@@ -30,6 +30,12 @@ const order = { id: ids.order, user_id: ids.user, account_id: ids.account, plan_
   expires_at: new Date(Date.now() + 86400000).toISOString(), status: 'awaiting_receipt', reconciliation_status: 'awaiting_statement', flags: [], transaction_reference: null, amount_minor: null, paid_at: null, accepted_at: null };
 const receiptFields = { transaction_reference: '000001', amount_minor: 100000, currency: 'SDG', paid_at: now, destination_account: account.account_number, status: 'success' };
 const receipt = { id: ids.receipt, order_id: ids.order, user_id: ids.user, storage_path: `${ids.user}/${ids.order}/${ids.receipt}.png`, sha256: 'a'.repeat(64), fields: receiptFields, reasons: ['manual_review_required'], status: 'needs_review', created_at: now };
+const chronology = { status: 'needs_review', reason: 'reference_chronology_conflict', submitted_at: now,
+  lower: { reference: '000000000000000000000000000095', paid_at: new Date(Date.now() - 3600000).toISOString() },
+  equal: null,
+  higher: { reference: '000000000000000000000000000105', paid_at: new Date(Date.now() - 1800000).toISOString() } };
+const delayedReceiptFields = { ...receiptFields, transaction_reference: '000000000000000000000000000100', paid_at: new Date(Date.now() - 48 * 3600000).toISOString() };
+const chronologyReceipt = { ...receipt, fields: { ...delayedReceiptFields, reference_chronology: chronology }, reasons: ['reference_chronology_conflict'] };
 const statement = { id: ids.statement, account_id: ids.account, storage_path: `${ids.user}/${ids.statement}.csv`, sha256: 'b'.repeat(64), status: 'preview',
   rows: [{ ...receiptFields, status: 'unknown' }], coverage_start: new Date(Date.now() - 86400000).toISOString(), coverage_end: new Date(Date.now() + 60000).toISOString(), complete: false, created_at: now, issues: ['نوع حركة غير واضح يحتاج تأكيداً'] };
 let billing = { plan, accounts: [account], orders: [], receipts: [], isAdmin: true, subscription: { tier: 'free', expires_at: null, provisional: false, grants: [] } };
@@ -40,7 +46,7 @@ const adminStatements = Array.from({ length: 26 }, (_, index) => index ? { ...st
 const adminTransactions = Array.from({ length: 27 }, (_, index) => ({ ...receiptFields, id: fixtureId(200 + index), account_id: ids.account,
   statement_id: ids.statement, transaction_reference: `BANK-${index + 1}`, status: index === 26 ? 'reversal' : 'success' }));
 const adminAudit = Array.from({ length: 26 }, (_, index) => ({ id: fixtureId(300 + index), action: `fixture_audit_${index + 1}`, actor_id: ids.user, reason: 'قرار تجريبي محفوظ', created_at: now, data: {} }));
-let adminSummary = { plan, accounts: [account], orders: adminOrders, receipts: [receipt], statements: adminStatements, transactions: adminTransactions, matches: [], audit: adminAudit, grants: [], metrics: { review: 2, awaiting: 0, flagged: 0, matched: 0 } };
+let adminSummary = { plan, accounts: [account], orders: adminOrders, receipts: [chronologyReceipt], statements: adminStatements, transactions: adminTransactions, matches: [], audit: adminAudit, grants: [], metrics: { review: 2, awaiting: 0, flagged: 0, matched: 0 } };
 const recorded = [];
 const queries = [];
 const errors = [];
@@ -161,7 +167,7 @@ try {
   nextProcess = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-p', '55442', '-H', '127.0.0.1'], {
     cwd: new URL('../', import.meta.url), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: supabaseOrigin, NEXT_PUBLIC_SUPABASE_ANON_KEY: jwt, SUPABASE_SERVICE_ROLE_KEY: jwt,
-      GEMINI_API_KEY: 'local-ui-never-called', PAYMENTS_GEMINI_API_KEY: 'local-ui-never-called',
+      GEMINI_API_KEY: 'local-ui-never-called', PAYMENT_GEMINI_API_KEY: 'local-ui-never-called', PAYMENT_GEMINI_BILLING_ENABLED: 'false',
       NEXT_DIST_DIR: '.artifacts/admin-ui-next', NEXT_TELEMETRY_DISABLED: '1' },
   });
   nextProcess.stdout.on('data', chunk => { nextOutput += chunk.toString(); });
@@ -243,6 +249,7 @@ try {
   await screenshot(page, 'billing-mobile.png');
   await page.getByRole('button', { name: 'بدء الاشتراك', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'حوّل المبلغ وارفع الإيصال' })).toBeVisible();
+  await expect(page.getByText('يمكنك رفع إيصال تحويل أُجري خلال آخر 72 ساعة (3 أيام)، حتى لو كان التحويل قبل إنشاء هذا الطلب. ارفع الإيصال قبل انتهاء مهلة الطلب.', { exact: true })).toBeVisible();
   const uploadButton = page.getByRole('button', { name: 'رفع الإيصال وتفعيل الاشتراك', exact: true });
   await expect(uploadButton).toBeDisabled();
   await page.locator('input[type=file]').setInputFiles({ name: 'synthetic-receipt.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMZkAAAAASUVORK5CYII=', 'base64') });
@@ -252,6 +259,26 @@ try {
   await expect(page.getByText('اشتراكك المميز مفعّل', { exact: true })).toBeVisible({ timeout: 15000 });
   assert.equal(storageUploads, 1, 'one evidence upload');
   assert.equal(recorded.filter(item => item.action === 'process_receipt').length, 1);
+  // Match the student DTO: own extracted fields only, without bank-statement anchors.
+  billing = { ...billing, orders: [{ ...order, status: 'needs_review', paid_at: delayedReceiptFields.paid_at, flags: ['reference_chronology_conflict'] }],
+    receipts: [{ ...receipt, fields: delayedReceiptFields, reasons: ['reference_chronology_conflict'] }],
+    subscription: { tier: 'free', expires_at: null, provisional: false, grants: [] } };
+  await page.reload();
+  const studentHistory = page.getByRole('region', { name: 'سجل المدفوعات', exact: true });
+  await expect(studentHistory.getByText('ملاحظات المراجعة', { exact: true })).toBeVisible();
+  await expect(studentHistory.getByText('وقت التحويل لا يتوافق مع ترتيب رقم العملية في سجلات البنك.', { exact: true })).toBeVisible();
+  await expect(studentHistory.getByText('وقت التحويل', { exact: true })).toBeVisible();
+  await expect(studentHistory.getByText('رفع الإيصال', { exact: true })).toBeVisible();
+  await expect(studentHistory.getByText(delayedReceiptFields.transaction_reference, { exact: true })).toBeVisible();
+  const displayDate = value => new Intl.DateTimeFormat('ar-SD', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Khartoum' }).format(new Date(value));
+  await expect(studentHistory.locator('dd').filter({ hasText: displayDate(delayedReceiptFields.paid_at) })).toBeVisible();
+  await expect(studentHistory.locator('dd').filter({ hasText: displayDate(receipt.created_at) })).toBeVisible();
+  await expect(studentHistory).not.toContainText('reference_chronology_conflict');
+  await expect(studentHistory).not.toContainText(chronology.lower.reference);
+  await expect(studentHistory).not.toContainText(chronology.higher.reference);
+  await checkWidth(page, 'student chronology review mobile');
+  await studentHistory.scrollIntoViewIfNeeded();
+  await screenshot(page, 'billing-chronology-mobile.png');
   billing = { ...billing, plan: { ...plan, enabled: false }, accounts: [], orders: [], receipts: [], subscription: { tier: 'free', expires_at: null, provisional: false, grants: [] } };
   await page.reload();
   await expect(page.getByText('الاشتراكات المدفوعة غير متاحة حالياً.', { exact: false })).toBeVisible();
@@ -291,6 +318,7 @@ try {
   await page.setViewportSize({ width: 320, height: 900 });
   const menuButton = page.getByRole('button', { name: 'قائمة الإدارة', exact: true });
   await expect(menuButton).toBeVisible();
+  await expect(page.locator('aside#admin-navigation')).toHaveCount(0);
   await menuButton.click();
   const mobileMenu = page.getByRole('dialog', { name: 'قائمة الإدارة', exact: true });
   const closeMenu = mobileMenu.getByRole('button', { name: 'إغلاق قائمة الإدارة', exact: true });
@@ -344,6 +372,29 @@ try {
   await page.getByLabel('البحث برقم الطلب أو المستخدم أو العملية', { exact: true }).fill(order.id);
   await page.getByRole('button', { name: 'بحث', exact: true }).click();
   await expect(page.getByText(order.id, { exact: true })).toBeVisible();
+  const timeline = page.locator('section').filter({ has: page.getByRole('heading', { name: 'مقارنة رقم العملية بوقت التحويل', exact: true }) }).last();
+  await expect(timeline).toBeVisible();
+  await expect(timeline.getByText('وقت التحويل لا يتوافق مع ترتيب رقم العملية في سجلات البنك.', { exact: true })).toBeVisible();
+  await expect(timeline.getByText('أقرب رقم أصغر', { exact: true })).toBeVisible();
+  await expect(timeline.getByText('أقرب رقم أكبر', { exact: true })).toBeVisible();
+  await expect(timeline.getByText(chronology.lower.reference, { exact: true })).toBeVisible();
+  await expect(timeline.getByText(chronology.higher.reference, { exact: true })).toBeVisible();
+  await expect(timeline).toContainText('تُقبل التحويلات خلال 72 ساعة قبل الرفع.');
+  await expect(page.locator('main')).not.toContainText('reference_chronology_conflict');
+  await timeline.scrollIntoViewIfNeeded();
+  await screenshot(page, 'admin-chronology-desktop.png');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await checkWidth(page, 'admin chronology review mobile');
+  const clippedTimelineFields = await timeline.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    return [...element.querySelectorAll('dd,bdi,dd span')].flatMap(field => [...field.getClientRects()]
+      .filter(rect => rect.left < bounds.left - 1 || rect.right > bounds.right + 1)
+      .map(rect => ({ text: field.textContent, left: rect.left, right: rect.right, containerLeft: bounds.left, containerRight: bounds.right })));
+  });
+  assert.deepEqual(clippedTimelineFields, [], 'long reference anchors and their dates stay inside the mobile timeline card');
+  await timeline.scrollIntoViewIfNeeded();
+  await screenshot(page, 'admin-chronology-mobile.png');
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await page.getByRole('button', { name: 'قبول الإيصال وتفعيل الاشتراك', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -436,8 +487,8 @@ try {
   assert(queries.some(query => query.transactionPage === '2'), 'transaction pagination issues a server query');
   assert(queries.some(query => query.auditPage === '2'), 'audit pagination issues a server query');
   await writeFile(new URL('report.json', artifactDir), JSON.stringify({ passed: true, recordedActions: recorded.map(item => item.action), adminQueries: queries, serverReads, storageUploads, errors, unexpectedRequests, navigationEvents, logoutScopes, expectedLocalCspReports: notices.length, expectedForbiddenReports: expectedForbiddenReports.length,
-    checks: ['billing-enabled', 'billing-disabled', 'receipt-consent-required', 'receipt-upload-and-activation', 'admin-reason-required', 'admin-reviewed-fields', 'orders-server-pagination-search-filter', 'statement-server-pagination-filter', 'transactions-server-pagination-search-filter', 'audit-server-pagination', 'unknown-statement-blocked', 'row-edit-resets-confirmation', 'statement-confirmation', 'responsive-320-1280', 'standalone-admin-without-student-navigation', 'admin-plans-deep-link-reload-and-back', 'admin-banks-navigation', 'mobile-menu-initial-focus', 'mobile-menu-tab-and-shift-tab-wrap', 'mobile-menu-background-inert', 'mobile-menu-escape-focus-restoration', 'mobile-menu-close-button', 'mobile-menu-backdrop-close', 'mobile-menu-navigation-closes', 'mobile-menu-resize-cleans-up', 'fresh-admin-access-without-student-profile', 'admin-student-preview-without-onboarding', 'restricted-role-hides-owner-links', 'nonadmin-server-redirect-hides-settings', 'admin-local-logout-returns-shared-login', 'admin-server-render-uses-local-fixtures', 'no-external-or-unmocked-service-calls'] }, null, 2));
-  console.log('Payment UI smoke passed: 32 checkout/admin/navigation/keyboard checks with synthetic SSR and browser data; no unexpected console errors or external requests.');
+    checks: ['mobile-long-reference-and-date-containment', 'delayed-receipt-72-hour-guidance', 'student-chronology-human-arabic-reason', 'student-own-transfer-and-upload-dates', 'student-history-no-bank-anchor-details', 'admin-chronology-human-arabic-reason', 'admin-exact-nearest-reference-strings', 'admin-chronology-upload-window-guidance', 'chronology-review-responsive-320-1280', 'billing-enabled', 'billing-disabled', 'receipt-consent-required', 'receipt-upload-and-activation', 'admin-reason-required', 'admin-reviewed-fields', 'orders-server-pagination-search-filter', 'statement-server-pagination-filter', 'transactions-server-pagination-search-filter', 'audit-server-pagination', 'unknown-statement-blocked', 'row-edit-resets-confirmation', 'statement-confirmation', 'responsive-320-1280', 'standalone-admin-without-student-navigation', 'admin-plans-deep-link-reload-and-back', 'admin-banks-navigation', 'mobile-menu-initial-focus', 'mobile-menu-tab-and-shift-tab-wrap', 'mobile-menu-background-inert', 'mobile-menu-escape-focus-restoration', 'mobile-menu-close-button', 'mobile-menu-backdrop-close', 'mobile-menu-navigation-closes', 'mobile-menu-resize-cleans-up', 'fresh-admin-access-without-student-profile', 'admin-student-preview-without-onboarding', 'restricted-role-hides-owner-links', 'nonadmin-server-redirect-hides-settings', 'admin-local-logout-returns-shared-login', 'admin-server-render-uses-local-fixtures', 'no-external-or-unmocked-service-calls'] }, null, 2));
+  console.log('Payment UI smoke passed: 41 checkout/admin/navigation/keyboard/chronology checks with synthetic SSR and browser data; no unexpected console errors or external requests.');
 } catch (error) {
   await writeFile(new URL('report.json', artifactDir), JSON.stringify({ passed: false, error: error.message, currentUrl: page?.url(), profileReads, errors, unexpectedRequests, serverReads, navigationEvents, logoutScopes }, null, 2));
   if (page && !page.isClosed()) {

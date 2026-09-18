@@ -14,8 +14,8 @@ and a recorded reason.
 
 1. Install with `npm ci`. Copy `.env.example` to `.env.local` for development.
    Configure public Supabase variables and the **server-only** service-role key.
-2. Apply `supabase/migrations/002_receipt_payments.sql`, followed by
-   `003_usage_and_grading.sql`, to an isolated Supabase staging project first.
+2. Apply `supabase/migrations/20260917130248_receipt_payments.sql`, followed by
+   `20260918100437_usage_and_grading.sql`, to an isolated Supabase staging project first.
    These extend the existing Dof3a schema; they are not a standalone project schema.
 3. Set `PAYMENT_GEMINI_API_KEY` to a key for a billing-enabled Gemini project and
    set `PAYMENT_GEMINI_BILLING_ENABLED=true` only after verifying that setup.
@@ -57,8 +57,8 @@ charge or accepting substituted answers.
 ## What acceptance checks establish
 
 Gemini transcribes the image; server rules decide whether its fields fit the
-selected bank, validated template, receiving account, exact SDG amount and checkout
-time window. References remain strings, including leading zeros and long O-Cash
+selected bank, validated template, receiving account, exact SDG amount and allowed
+transfer time. References remain strings, including leading zeros and long O-Cash
 IDs. A recognized reference format is a plausibility check; the system cannot
 prove money arrived until the bank statement supports it.
 
@@ -69,9 +69,43 @@ configuration. Unknown or cropped templates need review. The local sample photos
 were inspected as layout references only and are not committed or sent to Gemini.
 
 Orders retain their price, receiving-account identity and limit snapshot.
-Replacements requested by an administrator get a new 24-hour upload window but
-must still describe a transfer in the original checkout window. Repeated image
-hashes, bank/reference claims and parallel processing cannot issue duplicate grants.
+A transfer may precede checkout: automatic checks accept a transfer timestamp up
+to 72 hours before the receipt's original server-recorded upload initiation time.
+Retries use that same immutable receipt timestamp, not the retry time. Both the
+submission-relative and current-time checks allow at most five minutes of future
+clock tolerance. The separate 24-hour checkout expiry still applies; an authorized
+replacement gets its own upload window. Repeated image hashes, bank/reference
+claims and parallel processing cannot issue duplicate grants.
+
+### Transaction reference chronology
+
+The database independently compares the receipt against **confirmed statement
+imports for the same receiving account**, with validated reference mapping. Other
+receipts and provisional subscriptions never supply trusted comparison records.
+Current supported formats are 11 decimal digits for Bankak, 19 for O-Cash, and
+12 for Fawri with a leading zero. Decimal ordering uses exact PostgreSQL numeric
+values while reference identity and display retain the original strings.
+
+Within the receipt's 72-hour lookback window, the nearest smaller reference must
+not be later than the claimed transfer, and the nearest larger reference must
+not be earlier. Either available neighbor can establish a bound; no usable
+neighbors or exact match means manual review. Comparisons use minute precision.
+An exact reference is checked across all confirmed history so an older credit
+cannot be disguised with a recent date; its amount must also match. Reversals,
+conflicting rows, alternate spellings of the same number, and credits already
+matched to another order cannot supply an automatic acceptance bypass.
+
+Conflicts immediately leave the order in `needs_review` without granting automatic
+access. Missing or unsupported comparison evidence also requires review. The
+administrator sees an Arabic explanation, submission time and available neighboring
+references/dates. Students see their own transfer/upload dates and an explanation;
+other transactions' details are omitted from their API response. A manual decision
+still requires administrator authority and an audit reason. A passing chronology
+check does not replace statement reconciliation or the other acceptance checks.
+
+These changes require both the receipt chronology migration and its matching
+application code. See the [18 September backend/database release record](../releases/2026-09-18-backend-database.md)
+for verification and deployment status.
 
 ## Bank activation evidence
 
@@ -137,6 +171,9 @@ npm test
 npm run lint
 npm run build
 npm run test:payments:db
+node scripts/test-payment-chronology.mjs
+node scripts/test-database-performance.mjs
+node scripts/test-quiz-persistence.mjs
 npm run test:payments:ui
 ```
 

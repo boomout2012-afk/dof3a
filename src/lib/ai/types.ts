@@ -23,8 +23,8 @@ export interface AIProvider {
   /**
    * Generate a structured JSON response.
    *
-   * `schema` is advisory — the provider may use it for prompting but
-   * extraction relies on regex parsing of the text response.
+   * Providers constrain output with the supplied JSON schema. Callers must
+   * still validate the resulting data before using it as trusted application data.
    */
   generateJSON<T>(
     prompt: string,
