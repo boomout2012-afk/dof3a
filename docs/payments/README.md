@@ -171,6 +171,9 @@ npm test
 npm run lint
 npm run build
 npm run test:payments:db
+node scripts/test-payment-chronology.mjs
+node scripts/test-database-performance.mjs
+node scripts/test-quiz-persistence.mjs
 npm run test:payments:ui
 ```
 

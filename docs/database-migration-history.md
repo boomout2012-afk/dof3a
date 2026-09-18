@@ -84,7 +84,8 @@ neither updated nor deleted. The transaction returns the resulting inventory.
 The preferred CLI equivalent, after the same live schema preflight, is:
 
 ```powershell
-npx --no-install supabase migration repair 001 20260917150815 --status applied --project-ref vofghmnqqqbxdeddzetx
+npx --no-install supabase link --project-ref vofghmnqqqbxdeddzetx
+npx --no-install supabase migration repair 001 20260917150815 --status applied
 ```
 
 At preparation time CLI 2.117.0 was installed in the npm cache but was not
@@ -103,11 +104,11 @@ original seven fingerprints are unchanged and both inserted entries have their
 expected names, one statement and the recorded normalized hash. Run the schema
 fingerprint query again to prove metadata repair did not alter the schema.
 
-Once CLI authentication is available, inspect the plan without applying SQL:
+The CLI is authenticated and linked. Inspect the plan without applying SQL:
 
 ```powershell
-npx --no-install supabase migration list --project-ref vofghmnqqqbxdeddzetx
-npx --no-install supabase db push --dry-run --skip-vault --project-ref vofghmnqqqbxdeddzetx
+npx --no-install supabase migration list
+npx --no-install supabase db push --dry-run
 ```
 
 Only new additive migrations should be pending. After those are applied and their
@@ -119,9 +120,11 @@ out of generated SQL, command arguments, documentation and committed files.
 The repair SQL passed 11 disposable PostgreSQL checks: schema/history/source
 drift aborts, exactly two source-preserving inserts, unchanged existing history
 and sentinel application data, and rejection of a repeated repair. Live CLI
-dry-run success must be reported separately from those local checks.
+dry-run success is separate from those local checks. After the four additive
+migrations on 18 September, the hosted history contains 13 versions and the CLI
+dry run reports `upToDate: true` with no pending migrations.
 
 The CLI behavior and filename rules were checked against current
 [repair documentation](https://github.com/supabase/cli/blob/develop/apps/cli/docs/supabase/migration/repair.md),
 [repair side effects](https://github.com/supabase/cli/blob/develop/apps/cli/src/commands/migration/repair/SIDE_EFFECTS.md),
-and installed command help, including `--dry-run` and `--skip-vault`.
+and installed command help, including `--dry-run`.
