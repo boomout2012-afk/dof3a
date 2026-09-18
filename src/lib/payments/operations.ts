@@ -26,6 +26,18 @@ function accountDto(account: PaymentBankAccount): PaymentBankAccount {
       sharedReferenceValidated: false, validationEvidence: "", ...overrides } };
 }
 
+function studentReceiptDto(receipt: PaymentReceipt): PaymentReceipt {
+  const fields = receipt.fields;
+  return { ...receipt, fields: fields ? {
+    transaction_reference: fields.transaction_reference,
+    destination_account: fields.destination_account,
+    amount_minor: fields.amount_minor,
+    currency: fields.currency,
+    paid_at: fields.paid_at,
+    status: fields.status,
+  } : null };
+}
+
 export async function getPaymentSummary(db: SupabaseClient, userId: string, isAdmin: boolean): Promise<PaymentSummary> {
   const [plan, accounts, orders, grants, receipts] = await Promise.all([
     db.from("payment_plans").select("*").eq("id", "premium_monthly").maybeSingle(),
@@ -41,7 +53,7 @@ export async function getPaymentSummary(db: SupabaseClient, userId: string, isAd
   return {
     plan: planDto(plan.data),
     accounts: (accounts.data || []).map((account) => ({ ...accountDto(account), adapter_config: { ...accountDto(account).adapter_config, validationEvidence: "" } })),
-    orders: orders.data || [], receipts: (receipts.data || []) as unknown as PaymentReceipt[], isAdmin,
+    orders: orders.data || [], receipts: ((receipts.data || []) as unknown as PaymentReceipt[]).map(studentReceiptDto), isAdmin,
     subscription: { tier: active.length ? "premium" : "free", expires_at: active.length ? remaining.reduce((latest, grant) => grant.expires_at > latest ? grant.expires_at : latest, "") : null,
       provisional: active.some((grant) => (orders.data || []).find((order) => order.id === grant.order_id)?.reconciliation_status !== "matched"), grants: grants.data || [] },
   };
@@ -184,7 +196,7 @@ export async function processReceipt(db: SupabaseClient, userId: string, receipt
     const order = orderResult.data as PaymentOrder;
     const accountQuery = await db.from("payment_bank_accounts").select("*").eq("id", order.account_id).single(); checkQuery(accountQuery.error);
     const evidence = await extractReceipt(bytes, mime);
-    const decision = validateReceipt(evidence, order, accountQuery.data as PaymentBankAccount);
+    const decision = validateReceipt(evidence, order, accountQuery.data as PaymentBankAccount, new Date(), new Date(claimed.created_at));
     const result = await paymentRpc<PaymentOrder>(db, "payment_finish_receipt", {
       p_receipt_id: receiptId, p_lease_token: claimed.lease_token,
       p_fields: { ...decision.fields, bank: order.snapshot.bank, evidence, rules_version: evidence.template, processing_ms: Date.now() - started },

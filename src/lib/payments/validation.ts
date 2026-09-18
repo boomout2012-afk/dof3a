@@ -4,6 +4,9 @@ import type { Bank, PaymentBankAccount, PaymentFields, PaymentOrder } from "@/li
 export const TEMPLATE_BY_BANK: Record<Bank, string> = {
   bok: "bankak-ar-v1", ocash: "ocash-en-v1", fawri: "fawri-ar-v1",
 };
+const REFERENCE_BY_BANK: Record<Bank, RegExp> = {
+  bok: /^\d{11}$/, ocash: /^\d{19}$/, fawri: /^0\d{11}$/,
+};
 export const receiptEvidenceSchema = z.object({
   bank: z.enum(["bok", "ocash", "fawri", "unknown"]),
   template: z.string().max(80).nullable(),
@@ -67,7 +70,7 @@ export function parseReceiptDate(date: string | null, time: string | null, order
   return new Date(local.getTime() - 2 * 60 * 60 * 1000).toISOString();
 }
 
-export function validateReceipt(evidence: ReceiptEvidence, order: PaymentOrder, account: PaymentBankAccount, now = new Date()) {
+export function validateReceipt(evidence: ReceiptEvidence, order: PaymentOrder, account: PaymentBankAccount, now = new Date(), submittedAt = now) {
   const config = account.adapter_config;
   const reasons: string[] = [];
   if (!account.enabled || !account.auto_accept_enabled || !config?.validated || !config.validationEvidence?.trim()) reasons.push("automatic_checks_disabled");
@@ -75,7 +78,7 @@ export function validateReceipt(evidence: ReceiptEvidence, order: PaymentOrder, 
   if (evidence.status !== "success" || evidence.status_evidence === "none" || (evidence.status_evidence === "icon" && !config.allowSuccessIcon)) reasons.push("success_not_established");
   const reference = evidence.transaction_reference ? normalizeIdentifier(evidence.transaction_reference) : null;
   const referencePattern = config.referenceType === "digits" ? /^\d+$/ : /^[A-Z0-9]+$/;
-  if (!reference || !referencePattern.test(reference) || reference.length < config.referenceMinLength || reference.length > config.referenceMaxLength) reasons.push("invalid_or_missing_reference");
+  if (!reference || !referencePattern.test(reference) || !REFERENCE_BY_BANK[order.snapshot.bank].test(reference) || reference.length < config.referenceMinLength || reference.length > config.referenceMaxLength) reasons.push("invalid_or_missing_reference");
   const destination = evidence.destination_account ? normalizeIdentifier(evidence.destination_account) : null;
   const destinations = [order.snapshot.account_number, ...(order.snapshot.aliases || [])].map(normalizeIdentifier);
   if (evidence.destination_masked || !destination || !destinations.includes(destination)) reasons.push("recipient_mismatch_or_unclear");
@@ -89,7 +92,10 @@ export function validateReceipt(evidence: ReceiptEvidence, order: PaymentOrder, 
   const paidAt = parseReceiptDate(evidence.date, evidence.time, config.dateOrder);
   const timestamp = paidAt ? Date.parse(paidAt) : NaN;
   const tolerance = 5 * 60 * 1000;
-  if (!Number.isFinite(timestamp) || timestamp < Date.parse(order.created_at) - tolerance || timestamp > Date.parse(order.expires_at) + tolerance || timestamp > now.getTime() + tolerance) reasons.push("transaction_date_outside_window");
+  // Use the server's immutable receipt creation time, including on retries.
+  // A transfer can predate checkout by up to 72 hours before its submission.
+  const submission = submittedAt.getTime();
+  if (!Number.isFinite(timestamp) || !Number.isFinite(submission) || timestamp < submission - 72 * 60 * 60 * 1000 || timestamp > submission + tolerance || timestamp > now.getTime() + tolerance) reasons.push("transaction_date_outside_window");
   if (now.getTime() > Date.parse(order.replacement_expires_at || order.expires_at)) reasons.push("checkout_expired");
   if (evidence.issues.length) reasons.push("receipt_needs_review");
   const fields: PaymentFields = {

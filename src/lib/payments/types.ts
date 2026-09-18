@@ -40,9 +40,17 @@ export interface PaymentFields {
   currency: string | null; paid_at: string | null; destination_account: string | null;
   status: "success" | "failure" | "pending" | "unknown" | "debit" | "reversal";
 }
+export interface ReferenceChronology {
+  status: "consistent" | "needs_review";
+  reason: string | null;
+  lower: { reference: string; paid_at: string } | null;
+  higher: { reference: string; paid_at: string } | null;
+  equal: { reference: string; paid_at: string } | null;
+  submitted_at: string;
+}
 export interface PaymentReceipt {
   id: string; order_id: string; user_id: string; storage_path: string;
-  sha256: string | null; fields: PaymentFields | null; reasons: string[];
+  sha256: string | null; fields: (PaymentFields & { reference_chronology?: ReferenceChronology }) | null; reasons: string[];
   status: string; created_at: string; lease_token?: string; lease_until?: string;
 }
 export interface SubscriptionGrant {
