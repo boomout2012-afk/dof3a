@@ -70,6 +70,45 @@ try {
     GRANT SELECT ON auth.users TO service_role;
   `);
   await db.query(await readFile(new URL('../supabase/migrations/20260918100437_usage_and_grading.sql', import.meta.url), 'utf8'));
+  const serverOnlyTables = ['admin_audit_events','admin_memberships','payment_admins',
+    'payment_audit_events','payment_bank_accounts','payment_bank_transactions',
+    'payment_matches','payment_plans','payment_statement_imports','quiz_generations'];
+  const serverOnlySnapshot = async () => {
+    const metadata = (await db.query(`SELECT oid,relname,relowner,relacl,relrowsecurity,relforcerowsecurity
+      FROM pg_class WHERE relnamespace='public'::regnamespace AND relname=ANY($1) ORDER BY relname`, [serverOnlyTables])).rows;
+    const data = {};
+    for (const table of serverOnlyTables) data[table] = (await db.query(`SELECT count(*)::int AS count,
+      md5(string_agg(to_jsonb(t)::text,E'\n' ORDER BY to_jsonb(t)::text)) AS digest FROM public.${table} t`)).rows[0];
+    return { metadata, data };
+  };
+  const serverOnlyPolicies = () => db.query(`SELECT * FROM pg_policies WHERE schemaname='public' AND tablename=ANY($1)
+    ORDER BY tablename,policyname`, [serverOnlyTables]);
+  const serverOnlyBefore = await serverOnlySnapshot();
+  assert.equal(serverOnlyBefore.metadata.length, 10);
+  assert.equal((await serverOnlyPolicies()).rows.length, 0);
+  const serverOnlySql = await readFile(new URL('../supabase/migrations/20260918174116_enforce_server_only_table_policies.sql', import.meta.url), 'utf8');
+  for (const [setup, expected, restore] of [
+    ['ALTER TABLE public.quiz_generations DISABLE ROW LEVEL SECURITY', /Unexpected server-only table state/,
+      'ALTER TABLE public.quiz_generations ENABLE ROW LEVEL SECURITY'],
+    ['GRANT SELECT ON public.quiz_generations TO authenticated', /Unexpected server-only client privileges/,
+      'REVOKE SELECT ON public.quiz_generations FROM authenticated'],
+    ['CREATE POLICY fixture_preexisting_policy ON public.quiz_generations FOR SELECT TO authenticated USING(false)', /Unexpected existing server-only policy/,
+      'DROP POLICY fixture_preexisting_policy ON public.quiz_generations'],
+  ]) {
+    await db.query(setup);
+    await assert.rejects(db.query(serverOnlySql), expected);
+    await db.query('ROLLBACK');
+    await db.query(restore);
+    assert.equal((await serverOnlyPolicies()).rows.length, 0, 'Preflight failure must roll back policies already added to earlier tables');
+    assert.deepEqual(await serverOnlySnapshot(), serverOnlyBefore, 'Rejected migration must preserve table data, ownership, grants and RLS');
+  }
+  await db.query(serverOnlySql);
+  assert.deepEqual(await serverOnlySnapshot(), serverOnlyBefore, 'Policies must preserve table data, ownership, grants and RLS');
+  const policiesAfter = (await serverOnlyPolicies()).rows;
+  assert.equal(policiesAfter.length, 10);
+  await assert.rejects(db.query(serverOnlySql), /Unexpected existing server-only policy/);
+  await db.query('ROLLBACK');
+  assert.deepEqual((await serverOnlyPolicies()).rows, policiesAfter, 'Repeated migration must reject without changing policies');
   const usageNames = ['check_and_increment_usage', 'get_usage_summary', 'reserve_quiz_generation'];
   const implementationRows = schema => db.query(`
     SELECT p.oid,p.proname,p.proowner,p.prosrc,p.proconfig,p.proargnames,p.proargtypes::text,
@@ -90,6 +129,10 @@ try {
   assert.deepEqual((await implementationRows('app_private')).rows, implementationsBefore);
   assert.deepEqual((await db.query("SELECT oid,proacl,prosrc FROM pg_proc WHERE oid='public.effective_usage_limit(uuid,text)'::regprocedure")).rows, entitlementBefore, 'Server-only entitlement helper remains unchanged');
   assert.deepEqual((await db.query("SELECT c.oid,c.relacl,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' ORDER BY c.oid")).rows, tablesBefore, 'Table ACLs and RLS remain unchanged');
+  await db.query(await readFile(new URL('../supabase/tests/server-only-policies.sql', import.meta.url), 'utf8'));
+  assert.deepEqual(await serverOnlySnapshot(), serverOnlyBefore, 'Adversarial grants and workflow fixtures must fully roll back');
+  assert.deepEqual((await serverOnlyPolicies()).rows, policiesAfter);
+  console.log('Server-only policy checks passed: 10 restrictive policies, preflight rollback, unchanged data/ACL/RLS, denial despite accidental grants/permissive policies, and backend workflows.');
   await db.query(await readFile(new URL('../supabase/tests/private-usage-functions.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../supabase/tests/usage-grading.sql', import.meta.url), 'utf8'));
   await runUsageConcurrencyTests(parsed.href);
