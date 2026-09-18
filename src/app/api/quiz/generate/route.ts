@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { resolveSubjectId } from "@/lib/subjects";
 import { calculateFormatCounts, type QuestionType } from "@/lib/quiz-types";
 import { validateQuestions } from "@/lib/quiz-validator";
+import { quizOutputJsonSchema, quizOutputSchema } from "@/lib/quiz-output";
 
 /** Default max_score by question type for non-MCQ questions. */
 const DEFAULT_MAX_SCORE: Record<QuestionType, number> = {
@@ -96,44 +97,32 @@ export async function POST(req: NextRequest) {
     }
 
     const prompt = buildQuizPrompt(contextTexts, count, subjectId, formatCounts, chapter || undefined);
-    const response = await getProvider().generateText(prompt);
-
-    // Parse JSON array from response — handle markdown fences
-    let jsonStr = response;
-    // Strip markdown code fences if present
-    const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (fenceMatch) jsonStr = fenceMatch[1];
-
-    const jsonMatch = jsonStr.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
-      throw new Error("Failed to parse quiz questions");
+    const output = await getProvider().generateJSON<unknown>(prompt, quizOutputJsonSchema);
+    const validated = quizOutputSchema.safeParse(output);
+    if (!validated.success) {
+      console.error("[quiz/generate] invalid_model_output");
+      return NextResponse.json({ error: "Failed to generate valid quiz questions" }, { status: 502 });
     }
+    const raw = validated.data;
 
-    const raw = JSON.parse(jsonMatch[0]) as Array<Record<string, unknown>>;
-
-    // Normalize field names — Gemini may use either camelCase or snake_case
-    // Each question now includes a `type` field; fallback to "mcq" if missing
+    // Keep the existing response/persistence shape after validating model data.
     const questions = raw.map((q) => {
-      const qType = ((q.type || "mcq") as string) as QuestionType;
+      const qType = q.type;
       const isMCQ = qType === "mcq";
 
       return {
         type: qType,
-        topic: (q.topic || undefined) as string | undefined,
-        question: (q.question || q.question_text || "") as string,
-        options: isMCQ
-          ? ((q.options || {}) as Record<string, string>)
-          : null,
-        correctAnswer: isMCQ
-          ? ((q.correctAnswer || q.correct_answer || "A") as string)
-          : ((q.modelAnswer || q.model_answer || q.correctAnswer || q.correct_answer || "") as string),
-        explanation: (q.explanation || null) as string | null,
+        topic: q.topic,
+        question: q.question,
+        options: isMCQ ? q.options! : null,
+        correctAnswer: isMCQ ? q.correctAnswer! : q.modelAnswer!,
+        explanation: q.explanation || null,
         // Non-MCQ enrichments (passed through in API response for frontend)
         ...(qType === "calculation" && q.steps
-          ? { steps: q.steps as string[] }
+          ? { steps: q.steps }
           : {}),
         ...(qType === "essay" && q.rubric
-          ? { rubric: q.rubric as string[] }
+          ? { rubric: q.rubric }
           : {}),
         id: undefined as string | undefined,
       };
@@ -166,15 +155,6 @@ export async function POST(req: NextRequest) {
 
     // Privileged writes are bound to the authenticated user's metered reservation.
     const resolvedSubjectId = await resolveSubjectId(subjectId);
-    const { error: quizError } = await service.from("quizzes").insert({
-      id: quizId,
-      user_id: user.id,
-      subject_id: resolvedSubjectId,
-      chapter: chapter || null,
-      question_count: validNormalized.length,
-      status: "pending",
-    });
-    if (quizError) throw new Error("Failed to persist generated quiz");
     const questionRows = validNormalized.map((q, idx) => ({
       id: randomUUID(),
       quiz_id: quizId,
@@ -186,11 +166,14 @@ export async function POST(req: NextRequest) {
       max_score: DEFAULT_MAX_SCORE[q.type],
       order_num: idx + 1,
     }));
-    const { error: questionsError } = await service.from("quiz_questions").insert(questionRows);
-    if (questionsError) {
-      await service.from("quizzes").delete().eq("id", quizId).eq("user_id", user.id);
-      throw new Error("Failed to persist generated questions");
-    }
+    const { data: persistedQuizId, error: persistenceError } = await service.rpc("quiz_persist_generated", {
+      p_user_id: user.id,
+      p_quiz_id: quizId,
+      p_subject_id: resolvedSubjectId,
+      p_chapter: chapter || null,
+      p_questions: questionRows,
+    });
+    if (persistenceError || persistedQuizId !== quizId) throw new Error("Failed to persist generated quiz");
     validNormalized.forEach((q, idx) => { q.id = questionRows[idx].id; });
     return NextResponse.json({ questions: validNormalized, quizId, persistenceStatus: "saved" });
   } catch (error) {

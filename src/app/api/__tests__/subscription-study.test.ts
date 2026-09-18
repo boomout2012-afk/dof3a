@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   generateText: vi.fn(),
+  generateJSON: vi.fn(),
   chat: vi.fn(),
 }));
 
@@ -18,7 +19,7 @@ vi.mock("@/lib/rag/retriever", () => ({
   retrieveRelevantChunks: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/lib/ai", () => ({
-  getProvider: () => ({ generateText: mocks.generateText }),
+  getProvider: () => ({ generateText: mocks.generateText, generateJSON: mocks.generateJSON }),
 }));
 vi.mock("@/lib/subjects", () => ({
   resolveSubjectId: vi.fn().mockResolvedValue(null),
@@ -54,10 +55,12 @@ function request(body: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   // Each study route must consult the effective subscription allowance.
-  mocks.rpc.mockResolvedValue({
-    data: [{ allowed: true, remaining: 9, daily_limit: 10 }],
+  mocks.rpc.mockImplementation(async (name: string, args: { p_quiz_id?: string }) => ({
+    data: name === "quiz_persist_generated"
+      ? args.p_quiz_id
+      : [{ allowed: true, remaining: 9, daily_limit: 10 }],
     error: null,
-  });
+  }));
   mocks.from.mockImplementation((table: string) => {
     const result = {
       data: table === "quiz_questions" ? [{ id, order_num: 1 }] : { id },
@@ -84,8 +87,8 @@ beforeEach(() => {
       yield { text: () => "Force equals mass times acceleration." };
     })(),
   }));
-  mocks.generateText.mockResolvedValue(
-    JSON.stringify([
+  mocks.generateJSON.mockResolvedValue(
+    [
       {
         type: "mcq",
         question: "What is the SI unit of force?",
@@ -93,7 +96,7 @@ beforeEach(() => {
         correctAnswer: "A",
         explanation: "Force is measured in newtons.",
       },
-    ]),
+    ],
   );
 });
 
@@ -159,13 +162,14 @@ describe.each(handlers)(
           ? { p_user_id: id, p_quiz_id: expect.any(String) }
           : { p_user_id: id, p_feature: feature },
       );
-      expect(mocks.from).toHaveBeenCalledWith(
-        feature === "chat"
-          ? "chat_messages"
-          : feature === "quiz"
-            ? "quizzes"
-            : "study_guides",
-      );
+      if (feature === "quiz") {
+        expect(mocks.rpc.mock.calls.filter(([name]) => name === "quiz_persist_generated")).toHaveLength(7);
+        expect(mocks.rpc.mock.calls.filter(([name]) => name === "reserve_quiz_generation")).toHaveLength(7);
+        expect(mocks.generateJSON).toHaveBeenCalledTimes(7);
+        expect(mocks.from).not.toHaveBeenCalled();
+      } else {
+        expect(mocks.from).toHaveBeenCalledWith(feature === "chat" ? "chat_messages" : "study_guides");
+      }
     });
 
     it("stops before AI work when the daily allowance is exhausted", async () => {
@@ -182,6 +186,7 @@ describe.each(handlers)(
         expect(mocks.from).toHaveBeenCalledWith("chat_sessions");
       else expect(mocks.from).not.toHaveBeenCalled();
       expect(mocks.generateText).not.toHaveBeenCalled();
+      expect(mocks.generateJSON).not.toHaveBeenCalled();
       expect(mocks.chat).not.toHaveBeenCalled();
     });
 
@@ -189,6 +194,7 @@ describe.each(handlers)(
       mocks.rpc.mockResolvedValue({ data: null, error: { code: "offline" } });
       expect((await handler(request(body))).status).toBe(503);
       expect(mocks.generateText).not.toHaveBeenCalled();
+      expect(mocks.generateJSON).not.toHaveBeenCalled();
       expect(mocks.chat).not.toHaveBeenCalled();
     });
 
@@ -199,6 +205,7 @@ describe.each(handlers)(
       expect((await handler(request(body))).status).toBe(401);
       expect(mocks.from).not.toHaveBeenCalled();
       expect(mocks.generateText).not.toHaveBeenCalled();
+      expect(mocks.generateJSON).not.toHaveBeenCalled();
       expect(mocks.chat).not.toHaveBeenCalled();
     });
 
@@ -206,6 +213,7 @@ describe.each(handlers)(
       expect((await handler(request({}))).status).toBe(400);
       expect(mocks.from).not.toHaveBeenCalled();
       expect(mocks.generateText).not.toHaveBeenCalled();
+      expect(mocks.generateJSON).not.toHaveBeenCalled();
       expect(mocks.chat).not.toHaveBeenCalled();
     });
   },

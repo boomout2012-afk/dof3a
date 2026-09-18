@@ -136,13 +136,13 @@ describe("OllamaProvider.generateText", () => {
 });
 
 describe("OllamaProvider.generateJSON", () => {
-  it("extracts JSON from model text response", async () => {
+  it("parses a structured model response", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
         message: {
-          content: 'Here is the result: {"name": "test", "score": 42} done.',
+          content: '{"name": "test", "score": 42}',
         },
       }),
     });
@@ -171,7 +171,7 @@ describe("OllamaProvider.generateJSON", () => {
 
     await expect(
       provider.generateJSON("give me json", { type: "object" })
-    ).rejects.toThrow(/Failed to extract JSON/);
+    ).rejects.toThrow(/Malformed JSON/);
 
     globalThis.fetch = originalFetch;
   });
