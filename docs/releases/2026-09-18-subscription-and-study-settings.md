@@ -1,7 +1,7 @@
 # Subscription invitations and fixed study tracks
 
-The dashboard's billing text link is now a designed subscription card. A compact
-version sits below the sidebar study note. Payment management is removed from
+The dashboard's billing text link is now a designed subscription card. The student
+sidebar contains no subscription card. Payment management is removed from
 sidebar navigation and settings, and remains in the profile dropdown. Promotion
 buttons still lead to checkout. Existing subscribers see their status and expiry,
 with renewal wording during the last seven days.
@@ -10,8 +10,8 @@ The homepage includes a free/premium comparison and a pricing navigation anchor.
 Prices and allowances come from the same database catalogue used by checkout.
 The catalogue cache contains only public plan details, lasts 60 seconds, and does
 not include bank account details. Subscription status is fetched separately with
-verified identity and private/no-store responses. The dashboard and sidebar share
-one background request across student navigation, refreshed after leaving billing
+verified identity and private/no-store responses. The dashboard uses
+one background request retained across student navigation, refreshed after leaving billing
 or returning to the app. Loading these cards does not block the study interface.
 
 ## One-week offer

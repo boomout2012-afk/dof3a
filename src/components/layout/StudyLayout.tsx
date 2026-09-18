@@ -21,7 +21,7 @@ import { useProfile } from "@/contexts/UserProfileContext";
 import { createClient } from "@/lib/supabase/client";
 import ThemeToggle from "@/components/ThemeToggle";
 import Brand from "@/components/Brand";
-import { SubscriptionProvider, UpgradeCard } from "@/components/payments/SubscriptionPromotion";
+import { SubscriptionProvider } from "@/components/payments/SubscriptionPromotion";
 
 // These fixed routes render client page shells. Prefetching their RSC payloads
 // avoids a server wait on each click; page data still loads from live APIs.
@@ -178,7 +178,6 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
             <Lightbulb size={23} />
             <p>كل معلومة بتفهمها اليوم، بتسهّل عليك خطوة بكرة.</p>
           </div>
-          <UpgradeCard compact />
           <div className="sidebar-profile">
             <div className="flex gap-3 items-center px-2">
               <span className="profile-avatar">{name.charAt(0)}</span>
