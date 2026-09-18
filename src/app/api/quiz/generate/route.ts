@@ -4,7 +4,7 @@ import { buildQuizPrompt } from "@/lib/rag/prompts";
 import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 import { requireAuth } from "@/lib/auth/require-auth";
 import { quizGenerateSchema } from "@/lib/validations/quiz";
 import { checkUsage, usageUnavailableResponse } from "@/lib/usage";
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
     }
 
     const prompt = buildQuizPrompt(contextTexts, count, subjectId, formatCounts, chapter || undefined);
-    const output = await getProvider().generateJSON<unknown>(prompt, quizOutputJsonSchema);
+    const output = await getProvider().generateJSON<unknown>(prompt, quizOutputJsonSchema, undefined, { signal: req.signal });
     const validated = quizOutputSchema.safeParse(output);
     if (!validated.success) {
       console.error("[quiz/generate] invalid_model_output");

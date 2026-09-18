@@ -1,4 +1,4 @@
-import type { AIProvider } from "./types";
+import type { AIProvider, AIRequestOptions } from "./types";
 import { readStreamEvents } from "../stream-events";
 
 const OLLAMA_BASE = process.env.OLLAMA_URL || "http://localhost:11434";
@@ -15,9 +15,10 @@ async function ollamaFetch(url: string, init: RequestInit): Promise<Response> {
   try {
     res = await fetch(url, {
       ...init,
-      signal: AbortSignal.timeout(
-        url.endsWith("/api/embeddings") ? 10_000 : 45_000,
-      ),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(url.endsWith("/api/embeddings") ? 10_000 : 45_000),
+        ...(init.signal ? [init.signal] : []),
+      ]),
     });
   } catch (err: unknown) {
     // TypeError: fetch failed — connection refused, DNS failure, etc.
@@ -64,7 +65,7 @@ export class OllamaProvider implements AIProvider {
     this.embedModel = EMBED_MODEL;
   }
 
-  async generateText(prompt: string, systemPrompt?: string): Promise<string> {
+  async generateText(prompt: string, systemPrompt?: string, options?: AIRequestOptions): Promise<string> {
     const messages: { role: string; content: string }[] = [];
     if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
     messages.push({ role: "user", content: prompt });
@@ -73,6 +74,7 @@ export class OllamaProvider implements AIProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: this.model, messages, stream: false }),
+      signal: options?.signal,
     });
 
     const data = await res.json();
@@ -124,6 +126,7 @@ export class OllamaProvider implements AIProvider {
     prompt: string,
     schema: Record<string, unknown>,
     systemPrompt?: string,
+    options?: AIRequestOptions,
   ): Promise<T> {
     const messages: { role: string; content: string }[] = [];
     if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
@@ -132,6 +135,7 @@ export class OllamaProvider implements AIProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: this.model, messages, stream: false, format: schema }),
+      signal: options?.signal,
     });
     const data = await res.json();
     if (data.error || data.done === false || (data.done_reason && data.done_reason !== "stop"))

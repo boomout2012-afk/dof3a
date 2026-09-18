@@ -26,7 +26,7 @@ describe("provider-constrained JSON generation", () => {
   });
   it("does not repair malformed model math into silently changed quiz content", async () => {
     vi.stubEnv("GEMINI_API_KEY", "synthetic-key");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: String.raw`[{"question":"\dfrac{1}{2}"}]` }] } }] })));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: String.raw`[{"question":"\dfrac{1}{2}"}]` }] } }] })));
     await expect(new GeminiProvider().generateJSON("Create a quiz", schema)).rejects.toThrow("Malformed JSON");
   });
   it("rejects truncated Gemini JSON even if its partial value can be parsed", async () => {

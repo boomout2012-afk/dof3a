@@ -29,7 +29,7 @@ describe("structured quiz generation boundaries", () => {
     expect(result.questions[0].question).toBe(question.question);
     expect(mocks.text).not.toHaveBeenCalled();
     expect(mocks.structured).toHaveBeenCalledOnce();
-    expect(mocks.structured).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ type: "array" }));
+    expect(mocks.structured).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ type: "array" }), undefined, { signal: expect.any(AbortSignal) });
     expect(mocks.usage).toHaveBeenCalledOnce();
     expect(mocks.persist).toHaveBeenCalledExactlyOnceWith("quiz_persist_generated", {
       p_user_id: "student", p_quiz_id: mocks.usage.mock.calls[0][3], p_subject_id: "resolved-subject", p_chapter: null,

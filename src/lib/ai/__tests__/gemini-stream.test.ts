@@ -35,7 +35,7 @@ describe("Gemini response resilience", () => {
     vi.stubEnv("GEMINI_API_KEY", "synthetic-key");
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(Response.json({ candidates: [] })),
+      vi.fn().mockImplementation(async () => Response.json({ candidates: [] })),
     );
     await expect(new GeminiProvider().generateText("Hello")).rejects.toThrow(
       "No text",

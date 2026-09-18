@@ -5,9 +5,14 @@
  * future GeminiProvider) live in sibling files and are selected by the factory
  * in index.ts.
  */
+export interface AIRequestOptions {
+  /** Cancels the provider request and any recovery attempts at the caller's deadline. */
+  signal?: AbortSignal;
+}
+
 export interface AIProvider {
   /** Generate a complete text response. */
-  generateText(prompt: string, systemPrompt?: string): Promise<string>;
+  generateText(prompt: string, systemPrompt?: string, options?: AIRequestOptions): Promise<string>;
 
   /**
    * Generate a streaming text response.
@@ -29,7 +34,8 @@ export interface AIProvider {
   generateJSON<T>(
     prompt: string,
     schema: Record<string, unknown>,
-    systemPrompt?: string
+    systemPrompt?: string,
+    options?: AIRequestOptions
   ): Promise<T>;
 
   /** Generate an embedding vector for the given text. */

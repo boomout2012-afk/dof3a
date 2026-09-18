@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { retrieveRelevantChunks } from "@/lib/rag/retriever";
 import { buildStudyGuidePrompt } from "@/lib/rag/prompts";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 import { getProvider } from "@/lib/ai";
 import { SUBJECTS } from "@/lib/constants";
 import { requireAuth } from "@/lib/auth/require-auth";
@@ -68,7 +68,8 @@ export async function POST(req: NextRequest) {
     }
 
     const prompt = buildStudyGuidePrompt(contextTexts, topic, subjectId);
-    const content = await getProvider().generateText(prompt);
+    const content = await getProvider().generateText(prompt, undefined, { signal: req.signal });
+    if (!content.trim()) throw new Error("Guide generation returned empty content");
 
     // Persist to DB (user guaranteed by requireAuth)
     let guideId: string | undefined;
