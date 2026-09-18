@@ -4,8 +4,7 @@ import { useState } from "react";
 import AuthShell from "@/components/AuthShell";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { isLoginDestination } from "@/lib/auth/login-destination";
 import { Loader2 } from "lucide-react";
 
 export default function LoginPage() {
@@ -13,30 +12,41 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
-  const supabase = createClient();
+  const [navigating, setNavigating] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || navigating) return;
     setError("");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    if (error) {
-      setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 20_000);
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, next: params.get("next") || "", section: params.get("section") || "" }),
+        signal: controller.signal,
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(typeof result.message === "string" ? result.message : "تعذر تسجيل الدخول. حاول مجدداً.");
+        return;
+      }
+      if (!isLoginDestination(result.destination)) throw new Error("invalid_destination");
+      // A new document discards router/provider state from any prior account.
+      // Ordinary navigation after this authentication boundary remains client-side.
+      setNavigating(true);
+      window.location.replace(result.destination);
+    } catch {
+      setNavigating(false);
+      setError(controller.signal.aborted ? "استغرق الدخول وقتاً طويلاً. تحقق من الاتصال وحاول مجدداً." : "تعذر الاتصال. تحقق من الإنترنت وحاول مجدداً.");
+    } finally {
+      window.clearTimeout(timeout);
       setLoading(false);
-      return;
     }
-    const params = new URLSearchParams(window.location.search);
-    router.push(
-      "/auth/resolve?" +
-        new URLSearchParams({
-          next: params.get("next") || "",
-          section: params.get("section") || "",
-        }).toString(),
-    );
   }
 
   return (
@@ -46,7 +56,7 @@ export default function LoginPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
-          <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-xl text-sm">
+          <div role="alert" className="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-xl text-sm">
             {error}
           </div>
         )}
@@ -66,6 +76,7 @@ export default function LoginPage() {
             className="w-full px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-primary-500/40 focus:border-primary-600 outline-none transition-all"
             placeholder="student@example.com"
             required
+            maxLength={254}
             dir="ltr"
           />
         </div>
@@ -85,16 +96,17 @@ export default function LoginPage() {
             className="w-full px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-primary-500/40 focus:border-primary-600 outline-none transition-all"
             placeholder="••••••••"
             required
+            maxLength={1024}
             dir="ltr"
           />
         </div>
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || navigating}
           className="w-full py-3.5 btn-gradient rounded-xl font-bold transition-all disabled:opacity-50 flex items-center justify-center gap-2"
         >
-          {loading && <Loader2 className="h-5 w-5 animate-spin" />}
-          {loading ? "جاري الدخول..." : "دخول"}
+          {(loading || navigating) && <Loader2 className="h-5 w-5 animate-spin" />}
+          {loading || navigating ? "جاري الدخول..." : "دخول"}
         </button>
         <p className="text-center text-sm text-text-muted">
           ما عندك حساب؟{" "}

@@ -34,14 +34,15 @@ describe("verified navigation sessions", () => {
     expect(mocks.claims).not.toHaveBeenCalled();
   });
   it("carries refreshed cookies through the signed-in login redirect", async () => {
-    mocks.client.mockImplementation((_url, _key, options) => ({ auth: { getClaims: async () => {
+    mocks.client.mockImplementation((_url, _key, options) => ({ auth: { getClaims: mocks.claims, getUser: async () => {
       options.cookies.setAll([{ name: "refreshed-session", value: "synthetic", options: { httpOnly: true } }]);
-      return { data: { claims: { sub: "student-id" } }, error: null };
-    }, getUser: mocks.user } }));
+      return { data: { user: { id: "student-id" } }, error: null };
+    } } }));
     const response = await middleware(new NextRequest("http://localhost/auth/login"));
     expect(response.headers.get("location")).toContain("/auth/resolve");
     expect(response.cookies.get("refreshed-session")?.value).toBe("synthetic");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.claims).not.toHaveBeenCalled();
   });
   it.each(["/auth/login", "/auth/signup"])("keeps %s accessible when locally valid claims no longer resolve to a user", async (path) => {
     mocks.user.mockResolvedValue({ data: { user: null }, error: null });
@@ -49,6 +50,7 @@ describe("verified navigation sessions", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
     expect(mocks.user).toHaveBeenCalledOnce();
+    expect(mocks.claims).not.toHaveBeenCalled();
   });
   it("does not bounce a stale cookie back to auth resolution during an auth service error", async () => {
     mocks.client.mockImplementation((_url, _key, options) => ({ auth: { getClaims: mocks.claims, getUser: async () => {
@@ -66,5 +68,33 @@ describe("verified navigation sessions", () => {
     const response = await middleware(new NextRequest("http://localhost/auth/login"));
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
+  });
+  it("leaves the resolver's live verification to the resolver handler", async () => {
+    expect((await middleware(new NextRequest("http://localhost/auth/resolve?next=/admin/payments"))).status).toBe(200);
+    expect(mocks.client).not.toHaveBeenCalled();
+    expect(mocks.claims).not.toHaveBeenCalled();
+    expect(mocks.user).not.toHaveBeenCalled();
+  });
+  it("places password POSTs in the auth rate bucket before skipping middleware auth", async () => {
+    const response = await middleware(new NextRequest("http://localhost/api/auth/login", { method: "POST", headers: { "x-forwarded-for": "192.0.2.25" } }));
+    expect(response.status).toBe(200);
+    expect(mocks.limit).toHaveBeenCalledWith("192.0.2.25:password-login", { windowMs: 900000, maxRequests: 10 });
+    expect(mocks.client).not.toHaveBeenCalled();
+  });
+  it("blocks rate-limited password POSTs before calling authentication", async () => {
+    mocks.limit.mockReturnValue({ limited: true, retryAfter: 123 });
+    const response = await middleware(new NextRequest("http://localhost/api/auth/login", { method: "POST" }));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("123");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.client).not.toHaveBeenCalled();
+  });
+  it.each(["/auth/login", "/auth/signup"])("does not count page navigation or prefetch to %s as a password attempt", async path => {
+    await middleware(new NextRequest("http://localhost"+path,{headers:{"next-router-prefetch":"1"}}));
+    expect(mocks.limit).not.toHaveBeenCalled();
+  });
+  it("keeps the callback rate bucket separate from password attempts", async () => {
+    await middleware(new NextRequest("http://localhost/auth/callback?code=synthetic",{headers:{"x-forwarded-for":"192.0.2.25"}}));
+    expect(mocks.limit).toHaveBeenCalledWith("192.0.2.25:auth",{windowMs:900000,maxRequests:10});
   });
 });

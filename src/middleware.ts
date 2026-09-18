@@ -12,11 +12,14 @@ export async function middleware(request: NextRequest) {
     "/api/usage",
     "/api/payments",
     "/api/admin/",
+    "/api/auth/login",
     "/auth/login",
     "/auth/signup",
     "/auth/callback",
   ];
-  const isRateLimited = rateLimitedPrefixes.some((prefix) =>
+  const passwordLogin = request.nextUrl.pathname === "/api/auth/login";
+  const authPageRead = ["GET", "HEAD"].includes(request.method) && ["/auth/login", "/auth/signup"].includes(request.nextUrl.pathname);
+  const isRateLimited = !authPageRead && (!passwordLogin || request.method === "POST") && rateLimitedPrefixes.some((prefix) =>
     request.nextUrl.pathname.startsWith(prefix),
   );
 
@@ -29,14 +32,14 @@ export async function middleware(request: NextRequest) {
       "unknown";
 
     // Different limits for auth vs AI routes
-    const isAuthRoute = request.nextUrl.pathname.startsWith("/auth/");
+    const isAuthRoute = request.nextUrl.pathname.startsWith("/auth/") || request.nextUrl.pathname === "/api/auth/login";
     const isAdminRoute = request.nextUrl.pathname.startsWith("/api/admin/");
     const config = isAuthRoute
       ? { windowMs: 15 * 60 * 1000, maxRequests: 10 } // Auth: 10 requests per 15 min
       : { windowMs: 60 * 1000, maxRequests: isAdminRoute ? 120 : 20 };
 
     const result = rateLimit(
-      `${ip}:${isAuthRoute ? "auth" : isAdminRoute ? "admin" : "study"}`,
+      `${ip}:${passwordLogin ? "password-login" : isAuthRoute ? "auth" : isAdminRoute ? "admin" : "study"}`,
       config,
     );
     if (result.limited) {
@@ -47,7 +50,7 @@ export async function middleware(request: NextRequest) {
         },
         {
           status: 429,
-          headers: { "Retry-After": String(result.retryAfter) },
+          headers: { "Retry-After": String(result.retryAfter), "Cache-Control": "private, no-store" },
         },
       );
     }
@@ -55,7 +58,7 @@ export async function middleware(request: NextRequest) {
 
   // API handlers validate the user and permissions themselves and can
   // refresh cookies. Avoid a second network auth lookup before every API call.
-  if (request.nextUrl.pathname.startsWith("/api/")) {
+  if (request.nextUrl.pathname.startsWith("/api/") || request.nextUrl.pathname === "/auth/resolve") {
     return NextResponse.next({ request });
   }
 
@@ -87,6 +90,29 @@ export async function middleware(request: NextRequest) {
       },
     },
   );
+
+  // Login/signup need one live verification, including revoked sessions. Avoid
+  // running getClaims first (which can itself perform a remote getUser call).
+  const isAuthPage = ["/auth/login", "/auth/signup"].includes(request.nextUrl.pathname);
+  if (isAuthPage) {
+    try {
+      const { data: verified, error } = await supabase.auth.getUser();
+      if (!error && verified.user) {
+        const destination = "/auth/resolve?" + new URLSearchParams({
+          next: request.nextUrl.searchParams.get("next") || "",
+          section: request.nextUrl.searchParams.get("section") || "",
+        });
+        const response = NextResponse.redirect(new URL(destination, request.url));
+        for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
+      }
+    } catch {
+      // A network error must leave login accessible for another attempt.
+    }
+    supabaseResponse.headers.set("Cache-Control", "private, no-store");
+    return supabaseResponse;
+  }
 
   // Verify the signature using cached public signing keys where supported.
   // Supabase falls back to server verification for legacy symmetric tokens.
@@ -124,36 +150,6 @@ export async function middleware(request: NextRequest) {
       );
     }
     const response = NextResponse.redirect(url);
-    for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
-  }
-
-  // Redirect logged-in users away from auth pages
-  const authPaths = ["/auth/login", "/auth/signup"];
-  const isAuthPage = authPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path),
-  );
-
-  if (isAuthPage && user) {
-    // A signed token can outlive its remote session. Confirm the user before
-    // redirecting away from login, otherwise /auth/resolve can send the same
-    // stale cookie straight back here and exhaust the auth rate limit.
-    try {
-      const { data: verified, error } = await supabase.auth.getUser();
-      if (error || !verified.user) return supabaseResponse;
-    } catch {
-      return supabaseResponse;
-    } finally {
-      supabaseResponse.headers.set("Cache-Control", "private, no-store");
-    }
-    const destination =
-      "/auth/resolve?" +
-      new URLSearchParams({
-        next: request.nextUrl.searchParams.get("next") || "",
-        section: request.nextUrl.searchParams.get("section") || "",
-      });
-    const response = NextResponse.redirect(new URL(destination, request.url));
     for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
     response.headers.set("Cache-Control", "private, no-store");
     return response;
