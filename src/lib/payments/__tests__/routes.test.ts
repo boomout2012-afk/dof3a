@@ -60,9 +60,10 @@ const evidence: ReceiptEvidence = {
 };
 
 type Row = Record<string, unknown>;
-function databaseFixture(options: { admin?: boolean; receiptOwner?: string; claimed?: boolean; duplicateHash?: boolean } = {}) {
+function databaseFixture(options: { admin?: boolean; adminRole?: "owner" | "payments"; legacyAdmin?: boolean; receiptOwner?: string; claimed?: boolean; duplicateHash?: boolean } = {}) {
   const tables: Record<string, Row[]> = {
-    payment_admins: options.admin ? [{ user_id: STUDENT_ID }] : [],
+    admin_memberships: options.admin ? [{ user_id: STUDENT_ID, role: options.adminRole || "payments" }] : [],
+    payment_admins: options.legacyAdmin ? [{ user_id: STUDENT_ID }] : [],
     payment_receipts: [{ ...receipt, user_id: options.receiptOwner ?? STUDENT_ID }],
     payment_orders: [{ ...order }], payment_bank_accounts: [{ ...account }],
   };
@@ -140,7 +141,25 @@ describe("payment route authorization and request boundaries", () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: "admin_required" });
     expect(db.rpc).not.toHaveBeenCalled();
-    expect(db.queries.map((query) => query.table)).toEqual(["payment_admins"]);
+    expect(db.queries.map((query) => query.table)).toEqual(["admin_memberships"]);
+  });
+
+  it.each(["GET", "POST"])("revokes payment %s access when only a stale legacy admin row remains", async (method) => {
+    const db = databaseFixture({ legacyAdmin: true });
+    const response = method === "GET"
+      ? await adminGet(new NextRequest(`${ORIGIN}/api/admin/payments`))
+      : await adminPost(post({ action: "review", orderId: ORDER_ID, decision: "accept", reason: "Verified credit" }, { admin: true }));
+    expect(response.status).toBe(403);
+    expect(db.rpc).not.toHaveBeenCalled();
+    expect(db.queries.map(query => query.table)).toEqual(["admin_memberships"]);
+  });
+
+  it("allows a membership-only owner to review payments without a legacy row", async () => {
+    const db = databaseFixture({ admin: true, adminRole: "owner" });
+    const response = await adminPost(post({ action: "review", orderId: ORDER_ID, decision: "accept", reason: "Verified credit" }, { admin: true }));
+    expect(response.status).toBe(200);
+    expect(db.rpc).toHaveBeenCalled();
+    expect(db.queries.some(query => query.table === "payment_admins")).toBe(false);
   });
 
   it.each(["https://attacker.example", null])("rejects a mutation with origin %s before auth or database access", async (origin) => {

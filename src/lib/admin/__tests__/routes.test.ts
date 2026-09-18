@@ -9,11 +9,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/require-auth", () => ({ requireAuth: mocks.auth }));
 vi.mock("@/lib/payments/server", () => ({
   createPaymentServiceClient: () => ({
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: mocks.role }) }),
+    from: (table: string) => ({
+      select: () => ({ eq: () => ({ maybeSingle: table === "admin_memberships" ? mocks.role : mocks.legacy }) }),
     }),
   }),
-  isPaymentAdmin: mocks.legacy,
   PaymentError: class extends Error {
     status: number;
     constructor(message: string, status = 400) {
@@ -31,7 +30,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.auth.mockResolvedValue({ user: { id: "staff" }, error: null });
   mocks.role.mockResolvedValue({ data: { role: "payments" }, error: null });
-  mocks.legacy.mockResolvedValue(false);
+  mocks.legacy.mockResolvedValue({ data: null, error: null });
 });
 describe("admin API authorization", () => {
   it("returns 401 for signed-out requests", async () => {
@@ -100,17 +99,17 @@ describe("admin API authorization", () => {
   });
   it("does not infer ownership from an old payment-admin entry", async () => {
     mocks.role.mockResolvedValue({ data: null, error: { code: "PGRST205" } });
-    mocks.legacy.mockResolvedValue(true);
+    mocks.legacy.mockResolvedValue({ data: { user_id: "staff" }, error: null });
     const db = {
-      from: () => ({
-        select: () => ({ eq: () => ({ maybeSingle: mocks.role }) }),
+      from: (table: string) => ({
+        select: () => ({ eq: () => ({ maybeSingle: table === "admin_memberships" ? mocks.role : mocks.legacy }) }),
       }),
     };
     expect(await getAdminRole(db as never, "staff")).toBe("payments");
   });
   it("does not query legacy roles for ordinary students or revoked staff", async () => {
     mocks.role.mockResolvedValue({ data: null, error: null });
-    mocks.legacy.mockResolvedValue(true);
+    mocks.legacy.mockResolvedValue({ data: { user_id: "staff" }, error: null });
     const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.role }) }) }) };
     expect(await getAdminRole(db as never, "student")).toBeNull();
     expect(mocks.legacy).not.toHaveBeenCalled();

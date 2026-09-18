@@ -1,4 +1,4 @@
-// Applies only the additive administration migration to the configured project.
+// Applies only the additive administration migrations to the configured project.
 // Requires `npx supabase login`. Never applies the separate quiz migration 003.
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
@@ -35,6 +35,11 @@ const migration = readiness.error
       "utf8",
     )
   : "";
+// This correction is idempotent and is required for existing workspaces too.
+const hardening = await readFile(new URL(
+  "../supabase/migrations/20260918093816_harden_admin_authority.sql",
+  import.meta.url,
+), "utf8");
 const ownerSQL = `
 BEGIN;
 DO $$ DECLARE target uuid; prior text; BEGIN
@@ -51,7 +56,7 @@ END $$;
 NOTIFY pgrst,'reload schema';
 COMMIT;`;
 await mkdir(".bg-shell", { recursive: true });
-await writeFile(".bg-shell/admin-activation.sql", migration + ownerSQL);
+await writeFile(".bg-shell/admin-activation.sql", migration + hardening + ownerSQL);
 const result = spawnSync(
   "npx",
   [
