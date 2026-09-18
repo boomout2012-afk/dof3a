@@ -13,6 +13,7 @@ import {
 import Brand from "@/components/Brand";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudyArtwork from "@/components/StudyArtwork";
+import { PricingSection } from "@/components/payments/SubscriptionPromotion";
 
 const DEMO_TABS = ["اسأل سؤال", "جرّب امتحان", "راجع ملخص"];
 const tools = [
@@ -51,6 +52,7 @@ export default function LandingPage() {
             <a href="#tools">أدوات المذاكرة</a>
             <a href="#try">جرّب دفعة</a>
             <a href="#how">كيف تبدأ؟</a>
+            <a href="#pricing">الخطط والأسعار</a>
           </div>
           <div className="flex items-center gap-3">
             <ThemeToggle />
@@ -247,6 +249,7 @@ export default function LandingPage() {
             ))}
           </div>
         </section>
+        <PricingSection />
         <section className="study-container landing-cta">
           <div>
             <span className="eyebrow">خطوة صغيرة اليوم، فرق كبير بكرة</span>

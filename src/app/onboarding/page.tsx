@@ -6,7 +6,6 @@ import PageHeading from "@/components/PageHeading";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { SUBJECTS, type AcademicPath } from "@/lib/constants";
 import {
   GraduationCap,
@@ -22,52 +21,30 @@ export default function OnboardingPage() {
   const [loading, setLoading] = useState(false);
   const [checkingProfile, setCheckingProfile] = useState(true);
   const router = useRouter();
-  const supabase = createClient();
+  const [error, setError] = useState("");
 
-  // Redirect already-onboarded users to dashboard (unless editing)
+  // Setup is a one-time choice. Existing students add subjects in settings.
   useEffect(() => {
-    const isEditing = new URLSearchParams(window.location.search).has("edit");
-
-    async function checkOnboardingStatus() {
+    const controller = new AbortController();
+    async function checkProfile() {
       try {
-        const identity = await fetch("/api/admin/session").then((r) =>
-          r.ok ? r.json() : null,
-        );
-        if (identity?.role) {
-          router.replace("/admin");
-          return;
+        const response = await fetch("/api/profile", { signal: controller.signal, cache: "no-store" });
+        if (response.status === 401) { router.replace("/auth/login"); return; }
+        if (!response.ok) throw new Error("تعذّر تحميل حسابك. أعد تحميل الصفحة للمحاولة مجدداً.");
+        const identity = await response.json();
+        if (identity.role) { router.replace("/admin"); return; }
+        if (!identity.profile) throw new Error("تعذّر تحميل بيانات الدراسة.");
+        if (identity.profile.selected_subjects?.length) {
+          router.replace("/settings#study-subjects"); return;
         }
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (!user) {
-          setCheckingProfile(false);
-          return;
-        }
-
-        const { data } = await supabase
-          .from("profiles")
-          .select("selected_subjects")
-          .eq("id", user.id)
-          .single();
-
-        if (
-          !isEditing &&
-          data?.selected_subjects &&
-          data.selected_subjects.length > 0
-        ) {
-          router.push("/dashboard");
-          return;
-        }
-      } catch {
-        // If check fails, let them proceed with onboarding
+        setCheckingProfile(false);
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "تعذّر الاتصال.");
       }
-      setCheckingProfile(false);
     }
-
-    checkOnboardingStatus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void checkProfile();
+    return () => controller.abort();
+  }, [router]);
 
   const availableSubjects = path
     ? SUBJECTS.filter((s) => s.path === path || s.path === "common")
@@ -84,22 +61,21 @@ export default function OnboardingPage() {
   async function handleSubmit() {
     if (!path || selectedSubjects.length === 0) return;
     setLoading(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      await supabase
-        .from("profiles")
-        .update({ academic_path: path, selected_subjects: selectedSubjects })
-        .eq("id", user.id);
-    }
-    router.push("/dashboard");
+    setError("");
+    try {
+      const response = await fetch("/api/profile/study", { method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ academicPath: path, selectedSubjects }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "تعذّر حفظ الاختيارات.");
+      window.location.replace(new URLSearchParams(window.location.search).get("next") === "/billing" ? "/billing" : "/dashboard");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذّر الاتصال. حاول تاني."); }
+    finally { setLoading(false); }
   }
 
   if (checkingProfile) {
     return (
       <div className="min-h-screen bg-bg flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary-400" />
+        {error ? <div role="alert" className="p-6 text-center"><p>{error}</p><button className="primary-button mt-4" onClick={() => window.location.reload()}>إعادة المحاولة</button></div> : <Loader2 className="h-8 w-8 animate-spin text-primary-400" />}
       </div>
     );
   }
@@ -114,7 +90,7 @@ export default function OnboardingPage() {
         <PageHeading
           eyebrow="نجهّز مساحتك"
           title="مذاكرة على مقاسك."
-          description="اختار مسارك والمواد اللي بتذاكرها. تقدر تعدّل اختياراتك في أي وقت."
+          description="اختار مسارك بعناية؛ بيكون ثابت بعد البداية. تقدر تضيف مواد من نفس المسار لاحقاً."
           tone="mint"
         />
 
@@ -187,6 +163,7 @@ export default function OnboardingPage() {
           </div>
         )}
 
+        {error && <p role="alert" className="mb-4 text-error">{error}</p>}
         {selectedSubjects.length > 0 && (
           <button
             onClick={handleSubmit}

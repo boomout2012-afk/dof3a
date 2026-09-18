@@ -1,7 +1,7 @@
 import React, { type FormEvent, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ state: vi.fn(), replace: vi.fn(), fetch: vi.fn() }));
-vi.mock("react", async importOriginal => ({ ...await importOriginal<typeof import("react")>(), useState: mocks.state }));
+vi.mock("react", async importOriginal => ({ ...await importOriginal<typeof import("react")>(), useState: mocks.state, useEffect: () => {} }));
 vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("@/components/AuthShell", () => ({ default: () => null }));
 import LoginPage from "@/app/auth/login/page";
@@ -14,8 +14,8 @@ function submit() {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
-  setters = Array.from({length:5},() => vi.fn());
-  const values = ["student@example.com","short","",false,false];
+  setters = Array.from({length:6},() => vi.fn());
+  const values = ["student@example.com","short","",false,false,false];
   let next = 0;
   mocks.state.mockImplementation(() => { const index=next++; return [values[index],setters[index]]; });
   mocks.fetch.mockResolvedValue(Response.json({destination:"/dashboard"}));

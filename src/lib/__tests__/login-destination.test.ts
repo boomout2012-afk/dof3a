@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { isLoginDestination, loginDestination } from "@/lib/auth/login-destination";
 
 describe("shared login destination", () => {
+  it("preserves the fixed subscription checkout destination for students", () => {
+    expect(loginDestination(null, "/billing")).toBe("/billing");
+    expect(isLoginDestination("/billing")).toBe(true);
+    expect(loginDestination("owner", "/billing")).toBe("/admin");
+  });
   it("chooses the user's current workspace without accepting a supplied role", () => {
     expect(loginDestination(null)).toBe("/dashboard");
     expect(loginDestination("owner")).toBe("/admin");

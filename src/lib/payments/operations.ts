@@ -8,12 +8,17 @@ import type { AdminPaymentSummary, PaymentBankAccount, PaymentOrder, PaymentRece
 import type { AdminPaymentQuery, BankAdapterConfig, PaymentMatch, PaymentPage, PaymentPlan } from "@/lib/payments/types";
 import { TEMPLATE_BY_BANK } from "@/lib/payments/validation";
 import { adminPaymentQuerySchema } from "@/lib/payments/admin-query";
+import { resolvePlanPrice } from "./pricing";
 
 const RECEIPT_COLUMNS = "id,order_id,user_id,fields,reasons,status,created_at";
 
-function planDto(plan: PaymentPlan | null): PaymentPlan | null {
+function planDto(plan: PaymentPlan | null, effective = true): PaymentPlan | null {
   if (!plan) return null;
-  return { id: plan.id, price_minor: plan.price_minor, currency: plan.currency, duration_days: plan.duration_days,
+  const offer = plan.offer_price_minor === undefined ? {} : {
+    regular_price_minor: plan.price_minor, offer_price_minor: plan.offer_price_minor,
+    offer_starts_at: plan.offer_starts_at, offer_ends_at: plan.offer_ends_at,
+  };
+  return { ...offer, id: plan.id, price_minor: effective ? resolvePlanPrice(plan).price : plan.price_minor, currency: plan.currency, duration_days: plan.duration_days,
     enabled: plan.enabled, limits: { chat: plan.limits?.chat || 0, quiz: plan.limits?.quiz || 0, guide: plan.limits?.guide || 0 } };
 }
 function accountDto(account: PaymentBankAccount): PaymentBankAccount {
@@ -131,7 +136,7 @@ export async function getAdminPaymentSummary(db: SupabaseClient, query: AdminPay
   ]);
   coverage.forEach((result) => checkQuery(result.error));
   return {
-    plan: planDto(plan.data), accounts: (accounts.data || []).map(accountDto), orders: orderRows,
+    plan: planDto(plan.data, false), accounts: (accounts.data || []).map(accountDto), orders: orderRows,
     receipts: receipts.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "") || b.id.localeCompare(a.id)),
     statements: (statements.data || []).map((statement) => ({ ...statement, issues: (statement.issues || []).map((issue: unknown) => typeof issue === "string" ? issue : JSON.stringify(issue)) })),
     transactions: transactionRows.map((transaction) => ({ ...transaction, status: transaction.reversed ? "reversal" : transaction.flags?.length ? "unknown" : "success" })),

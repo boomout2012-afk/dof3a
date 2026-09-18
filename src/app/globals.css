@@ -4,6 +4,52 @@
 
 @import "katex/dist/katex.min.css";
 
+/* Subscription invitations: a warm study note, with one clear next step. */
+.subscription-promo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2rem; align-items: center; padding: clamp(1.3rem, 3vw, 2rem); border: 1px solid rgb(var(--color-primary-300) / .3); border-radius: 24px; background: color-mix(in srgb, rgb(var(--color-primary-200)) 24%, rgb(var(--color-bg-card))); }
+.subscription-promo .eyebrow, .pricing-premium .eyebrow { display: inline-flex; align-items: center; gap: .45rem; }
+.subscription-promo h2 { font-size: clamp(1.25rem, 2.3vw, 1.7rem); font-weight: 800; line-height: 1.65; margin: .65rem 0 .4rem; }
+.subscription-copy > p, .subscription-member > p { color: rgb(var(--color-text-secondary)); font-size: .9rem; line-height: 1.9; max-width: 34rem; }
+.subscription-allowances { display: flex; flex-wrap: wrap; gap: .7rem 1.3rem; margin-top: 1.2rem; }
+.subscription-allowances li { display: flex; align-items: center; gap: .35rem; font-size: .8rem; }
+.subscription-action { min-width: 225px; }
+.subscription-action .primary-button { width: 100%; margin-top: 1rem; }
+.subscription-price > p { line-height: 1.6; }
+.subscription-price strong { font-size: clamp(1.65rem, 3vw, 2.35rem); font-weight: 800; font-variant-numeric: tabular-nums; }
+.subscription-price small { font-size: .78rem; color: rgb(var(--color-text-secondary)); }
+.subscription-deal { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; font-size: .8rem; margin-bottom: .25rem; }
+.subscription-deal del { color: rgb(var(--color-text-secondary)); }
+.subscription-deal span { border-radius: 8px; padding: .25rem .55rem; background: color-mix(in srgb, rgb(var(--color-accent-400)) 15%, rgb(var(--color-bg-card))); color: rgb(var(--color-accent-400)); font-weight: 700; }
+.subscription-price .subscription-deadline, .subscription-footnote { font-size: .72rem; line-height: 1.9; color: rgb(var(--color-text-secondary)); margin-top: .4rem; }
+.subscription-link { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 44px; color: rgb(var(--color-primary-400)); font-size: .9rem; font-weight: 700; }
+.subscription-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.subscription-promo-compact { display: block; padding: 1.1rem; border-radius: 18px; margin-top: 1rem; }
+.subscription-promo-compact h2 { font-size: 1.1rem; }
+.subscription-promo-compact p { font-size: .78rem; }
+.subscription-promo-compact .subscription-action { min-width: 0; margin-top: 1rem; }
+.subscription-promo-compact .primary-button { padding: .75rem .6rem; font-size: .8rem; gap: .3rem; }
+.subscription-price-compact strong { font-size: 1.55rem; }
+.subscription-price-compact .subscription-deal { font-size: .72rem; gap: .35rem; }
+.subscription-member { display: block; }
+.pricing-section { padding-block: clamp(3rem, 7vw, 6rem); scroll-margin-top: 6rem; }
+.pricing-intro { max-width: 40rem; margin-bottom: 2rem; }
+.pricing-intro h2 { font-size: clamp(1.8rem, 4vw, 3rem); font-weight: 800; line-height: 1.55; margin: .7rem 0; }
+.pricing-intro em { font-style: normal; color: rgb(var(--color-accent-400)); }
+.pricing-intro p { color: rgb(var(--color-text-secondary)); line-height: 1.9; }
+.pricing-options { display: grid; grid-template-columns: .8fr 1.2fr; align-items: stretch; gap: 1.5rem; }
+.pricing-options article { padding: clamp(1.5rem, 4vw, 2.8rem); border-radius: 26px; }
+.pricing-free { border: 1px solid rgb(var(--color-border)); background: rgb(var(--color-bg-card)); }
+.pricing-premium { border: 1px solid rgb(var(--color-primary-300) / .35); background: color-mix(in srgb, rgb(var(--color-primary-200)) 24%, rgb(var(--color-bg-card))); }
+.pricing-options h3 { font-size: 1.55rem; font-weight: 800; margin: .5rem 0; }
+.pricing-options .subscription-price { margin-top: 1.5rem; }
+.pricing-options ul { display: grid; gap: .9rem; margin: 1.5rem 0; font-size: .95rem; }
+.pricing-options li { display: flex; align-items: center; gap: .6rem; }
+.pricing-options li svg { color: rgb(var(--color-primary-400)); flex-shrink: 0; }
+.pricing-free-price { font-size: 2rem; font-weight: 800; margin-top: 1.5rem; }
+.pricing-free-price small { font-size: .8rem; font-weight: 400; color: rgb(var(--color-text-secondary)); }
+.pricing-options .primary-button { margin-top: .5rem; }
+.dark .subscription-promo, .dark .pricing-premium { background: color-mix(in srgb, rgb(var(--color-primary-600)) 18%, rgb(var(--color-bg-card))); }
+@media (max-width: 720px) { .subscription-promo { grid-template-columns: 1fr; gap: 1.4rem; } .subscription-action { min-width: 0; } .pricing-options { grid-template-columns: 1fr; } .subscription-allowances { gap: .6rem 1rem; } }
+
 @layer base {
   /* ── Light Mode (default) ── */
   :root {

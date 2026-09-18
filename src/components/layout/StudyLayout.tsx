@@ -21,6 +21,7 @@ import { useProfile } from "@/contexts/UserProfileContext";
 import { createClient } from "@/lib/supabase/client";
 import ThemeToggle from "@/components/ThemeToggle";
 import Brand from "@/components/Brand";
+import { SubscriptionProvider, UpgradeCard } from "@/components/payments/SubscriptionPromotion";
 
 // These fixed routes render client page shells. Prefetching their RSC payloads
 // avoids a server wait on each click; page data still loads from live APIs.
@@ -81,7 +82,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
     pathname === href || pathname.startsWith(href + "/");
   const name = profile?.fullName || "طالب";
   return (
-    <div className="app-shell">
+    <SubscriptionProvider><div className="app-shell">
       <a
         href="#study-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:right-2 focus:z-[100] focus:bg-bg-card focus:p-4"
@@ -160,7 +161,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
           <div className="border-t border-border mt-6 pt-6">
             <p className="sidebar-label">على راحتك، خطوة بخطوة</p>
             <nav aria-label="الحساب والتقدم" className="study-nav">
-              {personalItems.map((item) => (
+              {personalItems.filter(item => item.href !== "/billing").map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -177,6 +178,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
             <Lightbulb size={23} />
             <p>كل معلومة بتفهمها اليوم، بتسهّل عليك خطوة بكرة.</p>
           </div>
+          <UpgradeCard compact />
           <div className="sidebar-profile">
             <div className="flex gap-3 items-center px-2">
               <span className="profile-avatar">{name.charAt(0)}</span>
@@ -220,6 +222,6 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
           </Link>
         ))}
       </nav>
-    </div>
+    </div></SubscriptionProvider>
   );
 }

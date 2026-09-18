@@ -3,6 +3,10 @@ export type PaymentLimits = { chat: number; quiz: number; guide: number };
 export interface PaymentPlan {
   id: string; price_minor: number | null; currency: "SDG"; duration_days: number;
   limits: PaymentLimits; enabled: boolean;
+  regular_price_minor?: number | null;
+  offer_price_minor?: number | null;
+  offer_starts_at?: string | null;
+  offer_ends_at?: string | null;
 }
 export interface BankAdapterConfig {
   validated: boolean;

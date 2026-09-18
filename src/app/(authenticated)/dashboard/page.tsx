@@ -12,6 +12,7 @@ import {
 import { useProfile } from "@/contexts/UserProfileContext";
 import StudyArtwork from "@/components/StudyArtwork";
 import UsageCredits from "@/components/dashboard/UsageCredits";
+import { UpgradeCard } from "@/components/payments/SubscriptionPromotion";
 
 const actions = [
   {
@@ -76,13 +77,7 @@ export default function DashboardPage() {
       </section>
       <section className="mt-6" aria-label="رصيد المذاكرة">
         <UsageCredits />
-        <Link
-          href="/billing"
-          className="mt-3 inline-flex items-center gap-2 rounded-lg py-2 text-sm text-primary-400 hover:underline"
-        >
-          الاشتراك في دفعة مميز وإدارة المدفوعات
-          <ArrowLeft aria-hidden="true" size={16} />
-        </Link>
+        <div className="mt-5"><UpgradeCard /></div>
       </section>
       <div className="flex justify-between items-center gap-3 mt-9 mb-5">
         <h2 className="font-display font-extrabold text-xl">
@@ -114,10 +109,10 @@ export default function DashboardPage() {
               موادك، قريبة منك
             </h2>
             <Link
-              href="/onboarding?edit=true"
+              href="/settings#study-subjects"
               className="text-xs text-primary-400 underline underline-offset-4"
             >
-              تعديل المواد
+              إضافة مواد
             </Link>
           </div>
           <p className="text-xs text-text-secondary mt-3">
@@ -133,7 +128,7 @@ export default function DashboardPage() {
           </div>
           {selected.length === 0 && (
             <Link
-              href="/onboarding?edit=true"
+              href="/settings#study-subjects"
               className="secondary-button mt-4 text-sm"
             >
               اختار موادك

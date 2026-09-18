@@ -7,6 +7,8 @@ if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname)) {
 const id = "00000000-0000-4000-8000-000000000001";
 const routes = [
   ["GET", "/api/profile"],
+  ["PATCH", "/api/profile/study"],
+  ["GET", "/api/subscription"],
   ["GET", "/api/usage"],
   ["GET", "/api/progress"],
   ["POST", "/api/progress"],

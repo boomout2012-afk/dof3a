@@ -6,7 +6,7 @@ import type {
   PaymentBankAccount,
   PaymentPlan,
 } from "@/lib/payments/types";
-import { bankNames, paymentRequest } from "./client";
+import { bankNames, paymentRequest, money, dateTime } from "./client";
 import {
   ActionButton,
   Field,
@@ -78,7 +78,7 @@ export function AdminSettings({
       if (kind === "plan")
         await paymentRequest(true, {
           action: "save_plan",
-          plan: { ...draftPlan, currency: "SDG", duration_days: 30 },
+          plan: { id: draftPlan.id, price_minor: draftPlan.price_minor, limits: draftPlan.limits, enabled: draftPlan.enabled, currency: "SDG", duration_days: 30 },
         });
       else
         await paymentRequest(true, {
@@ -113,7 +113,7 @@ export function AdminSettings({
             خطة دفعة مميز
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="السعر بالجنيه السوداني">
+            <Field label="السعر الأساسي بالجنيه السوداني">
               <input
                 className={fieldClass}
                 type="number"
@@ -168,6 +168,7 @@ export function AdminSettings({
           <p className="text-xs leading-6 text-text-secondary">
             مدة كل شراء 30 يوماً. تُحفظ الأسعار والحدود في الطلب عند إنشائه.
           </p>
+          {plan?.offer_price_minor && plan.offer_ends_at && <Notice>العرض المحدد: {money(plan.offer_price_minor)} من {dateTime(plan.offer_starts_at)} حتى {dateTime(plan.offer_ends_at)}. بعدها يعود السعر الأساسي تلقائياً. تغيير السعر الأساسي يلغي هذا العرض؛ تعديل الحصص وحدها يحتفظ به.</Notice>}
           <label className="flex items-center gap-2 text-sm text-text-primary">
             <input
               type="checkbox"

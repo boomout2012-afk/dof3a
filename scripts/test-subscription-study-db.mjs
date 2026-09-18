@@ -1,0 +1,72 @@
+/** Real PostgreSQL regressions, restricted to a disposable loopback database. */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { Client } from 'pg';
+const url = new URL(process.env.PAYMENT_TEST_DATABASE_URL || 'postgresql://postgres@127.0.0.1:55439/postgres');
+assert(['localhost','127.0.0.1','[::1]'].includes(url.hostname) && !url.search);
+const database = `subscription_study_${Date.now()}`;
+const admin = new Client({ connectionString: url.href });
+await admin.connect();
+let db;
+try {
+  await admin.query(`CREATE DATABASE ${database}`);
+  url.pathname = `/${database}`;
+  db = new Client({ connectionString: url.href }); await db.connect();
+  await db.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+      IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+      IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+    END $$;
+    CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role',true),'') $$;
+    GRANT USAGE ON SCHEMA auth,public TO anon,authenticated,service_role;
+    CREATE SCHEMA storage;
+    CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),bucket_id text,name text);
+    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+    GRANT USAGE ON SCHEMA storage TO anon,authenticated,service_role;
+    CREATE TABLE public.profiles(id uuid PRIMARY KEY REFERENCES auth.users, academic_path text NOT NULL CHECK(academic_path IN ('sciences','arts')), selected_subjects text[] DEFAULT '{}');
+    ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT,UPDATE,INSERT ON public.profiles TO authenticated;
+    CREATE POLICY owner_profile ON public.profiles FOR ALL TO authenticated USING(id=auth.uid()) WITH CHECK(id=auth.uid());
+  `);
+  await db.query(await readFile(new URL('../supabase/migrations/20260917130248_receipt_payments.sql', import.meta.url),'utf8'));
+  await db.query(await readFile(new URL('../supabase/migrations/20260918214437_subscription_offer_and_study_track_lock.sql', import.meta.url),'utf8'));
+  await db.query(await readFile(new URL('../supabase/migrations/20260918215156_clear_offer_on_standard_price_change.sql', import.meta.url),'utf8'));
+  const id = '20000000-0000-4000-8000-000000000001';
+  await db.query(`INSERT INTO auth.users VALUES ($1);`,[id]);
+  await db.query(`INSERT INTO public.profiles VALUES($1,'sciences','{}')`,[id]);
+  await db.query(`SELECT set_config('request.jwt.claim.sub',$1,false)`,[id]);
+  await db.query('SET ROLE authenticated');
+  await db.query(`UPDATE public.profiles SET academic_path='arts',selected_subjects=ARRAY['history','arabic'] WHERE id=$1`,[id]);
+  await db.query(`UPDATE public.profiles SET selected_subjects=ARRAY['history','arabic','geography'] WHERE id=$1`,[id]);
+  await assert.rejects(db.query(`UPDATE public.profiles SET academic_path='sciences' WHERE id=$1`,[id]),/academic_path_locked/);
+  await assert.rejects(db.query(`UPDATE public.profiles SET selected_subjects='{}' WHERE id=$1`,[id]),/existing_subjects_locked/);
+  await assert.rejects(db.query(`UPDATE public.profiles SET selected_subjects=NULL WHERE id=$1`,[id]),/existing_subjects_locked/);
+  await assert.rejects(db.query(`UPDATE public.profiles SET selected_subjects=array_append(selected_subjects,'physics') WHERE id=$1`,[id]),/subject_outside_academic_path/);
+  await assert.rejects(db.query(`UPDATE public.profiles SET selected_subjects=array_append(selected_subjects,'unknown') WHERE id=$1`,[id]),/subject_outside_academic_path/);
+  await assert.rejects(db.query(`UPDATE public.profiles SET selected_subjects=ARRAY['history','arabic','french'] WHERE id=$1`,[id]),/existing_subjects_locked/);
+  await assert.rejects(db.query(`SELECT public.payment_create_order($1,gen_random_uuid())`,[id]),/permission denied/);
+  await db.query('RESET ROLE');
+  const {rows:[account]} = await db.query(`INSERT INTO public.payment_bank_accounts(bank,display_name,account_number,enabled) VALUES('bok','Synthetic test','12345678901',true) RETURNING id`);
+  await db.query('UPDATE public.payment_plans SET enabled=true');
+  const order = async () => (await db.query('SELECT public.payment_create_order($1,$2) AS data',[id,account.id])).rows[0].data;
+  const discounted = await order(); assert.equal(discounted.snapshot.price_minor,4999900);
+  await db.query(`UPDATE public.payment_plans SET offer_starts_at=now()-interval '8 days',offer_ends_at=now()-interval '1 day'`);
+  assert.equal((await order()).snapshot.price_minor,7999900);
+  assert.equal((await db.query('SELECT snapshot FROM public.payment_orders WHERE id=$1',[discounted.id])).rows[0].snapshot.price_minor,4999900);
+  await db.query(`UPDATE public.payment_plans SET offer_starts_at=now()+interval '1 day',offer_ends_at=now()+interval '8 days'`);
+  assert.equal((await order()).snapshot.price_minor,7999900);
+  await db.query('UPDATE public.payment_plans SET enabled=false');
+  await assert.rejects(order(),/checkout_unavailable/);
+  await db.query('UPDATE public.payment_plans SET price_minor=3999900');
+  const edited = (await db.query('SELECT price_minor,offer_price_minor FROM public.payment_plans')).rows[0];
+  assert.equal(Number(edited.price_minor),3999900); assert.equal(edited.offer_price_minor,null);
+  console.log('16 database checks passed: first setup, same-track additions, direct-API restrictions, stale saves, offer pricing/expiry, immutable orders, disabled checkout, standard-price changes.');
+} finally {
+  if(db) await db.end();
+  await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+  await admin.end();
+}

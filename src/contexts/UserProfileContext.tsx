@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
   getSubjectsForPath,
   type AcademicPath,
@@ -43,6 +43,7 @@ export function UserProfileProvider({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const pathname = usePathname();
   // Keep preview active across links within the mounted study layout, just as
   // before. Its initial value is available during both SSR and hydration.
   const [previewEnabled] = useState(() => searchParams.get("preview") === "student");
@@ -54,7 +55,7 @@ export function UserProfileProvider({
   const isAdminPreview = Boolean(identity?.role && previewEnabled);
   const destination = unauthorized ? "/auth/login"
     : identity?.role && !previewEnabled ? "/admin"
-    : identity && !identity.role && !identity.profile?.selected_subjects?.length ? "/onboarding"
+    : identity && !identity.role && !identity.profile?.selected_subjects?.length ? (pathname === "/billing" ? "/onboarding?next=/billing" : "/onboarding")
     : null;
 
   useEffect(() => {

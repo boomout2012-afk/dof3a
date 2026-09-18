@@ -142,6 +142,7 @@ export async function middleware(request: NextRequest) {
     url.pathname = "/auth/login";
     url.searchParams.delete("next");
     url.searchParams.delete("section");
+    if (request.nextUrl.pathname === "/billing") url.searchParams.set("next", "/billing");
     if (request.nextUrl.pathname.startsWith("/admin")) {
       url.searchParams.set("next", request.nextUrl.pathname);
       url.searchParams.set(

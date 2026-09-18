@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AuthShell from "@/components/AuthShell";
 
 import Link from "next/link";
@@ -13,6 +13,8 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [navigating, setNavigating] = useState(false);
+  const [billingIntent, setBillingIntent] = useState(false);
+  useEffect(() => setBillingIntent(new URLSearchParams(window.location.search).get("next") === "/billing"), []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -111,7 +113,7 @@ export default function LoginPage() {
         <p className="text-center text-sm text-text-muted">
           ما عندك حساب؟{" "}
           <Link
-            href="/auth/signup"
+            href={billingIntent ? "/auth/signup?next=/billing" : "/auth/signup"}
             className="text-primary-400 hover:text-primary-300 font-medium"
           >
             سجل هنا

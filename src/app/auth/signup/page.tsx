@@ -74,7 +74,7 @@ export default function SignupPage() {
       setLoading(false);
       return;
     }
-    router.push("/onboarding");
+    router.push(new URLSearchParams(window.location.search).get("next") === "/billing" ? "/onboarding?next=/billing" : "/onboarding");
   }
 
   return (
