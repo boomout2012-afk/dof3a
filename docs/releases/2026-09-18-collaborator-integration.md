@@ -8,8 +8,8 @@ Review corrections cover canonical administrator authorization, untrusted displa
 names, authentication outage redirects, incomplete AI streams, SSE boundaries and
 mobile menu keyboard access. Local credential/artifact cleanup preserves needed
 local files and excludes them from Git and deployments. See the
-[review record](../../.planning/quick/260918-fyq-review-and-integrate-collaborator-improv/REVIEW.md)
-for detailed scope and validation.
+[repository maintenance guide](../repository-maintenance.md) for the retained
+documents and cleanup policy; release validation is recorded below.
 
 ## Database and deployment
 

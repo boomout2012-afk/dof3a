@@ -1,21 +1,37 @@
+# Development tools, datasets, and generated output
 data/
 scripts/
-.gsd/
-*.pdf
-*.ipynb
-.gdrive-token.json
-credentials.json
-.artifacts/
-.bg-shell/
-.claude/
-.planning/
 .git/
 .next/
 node_modules/
-.env*
+.artifacts/
+.bg-shell/
+supabase/.temp/
 .embed-query.json
 50%
+
+# Local secrets and credentials
+.env*
+.mcp.json
+.gdrive-token.json
+credentials*.json
+*.pem
+
+# Agent workflow metadata
+.gsd/
+.gsd-id
+.claude/
+.planning/
+.agents/
+.codex/
+.cursor/
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+.impeccable.md
+
+# Local documents and notebooks
+*.pdf
+*.ipynb
 *.docx
 ~$*
-credentials*.json
-supabase/.temp/

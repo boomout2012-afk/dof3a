@@ -1,83 +1,70 @@
-# dependencies
-/node_modules
+# Dependencies and language environments
+node_modules/
 /.pnp
 .pnp.js
 .yarn/install-state.gz
+vendor/
+.venv/
+venv/
+__pycache__/
+*.pyc
 
-# testing
-/coverage
-
-# next.js
-/.next/
+# Builds, tests, and caches
+.next/
 /.next-*/
 /out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# local env files
-.env*.local
-
-# vercel
-.vercel
-
-# typescript
+dist/
+build/
+target/
+coverage/
+.cache/
+tmp/
 *.tsbuildinfo
 next-env.d.ts
 
-# data files (PDFs, OCR models — too large for git)
-/data/
+# Local environment, credentials, and deployment state
+.env
+.env.*
+!.env.example
+*.pem
+.mcp.json
+.vercel
+/.gdrive-token.json
+credentials*.json
+/scripts/credentials*.json
+/supabase/.temp/
 
-# ── GSD baseline (auto-generated) ──
+# Local datasets and verification output
+/data/
+.artifacts/
+.bg-shell/
+/.embed-query.json
+/50%
+
+# Agent workflow files are local, not project documentation
 .gsd
+/.gsd-id
+/.planning/
+/.claude/
+/CLAUDE.md
+/.impeccable.md
+/AGENTS.md
+/GEMINI.md
+/.agents/
+/.codex/
+/.cursor/
+
+# Logs and editor/OS files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
 Thumbs.db
 *.swp
 *.swo
 *~
+~$*
 .idea/
 .vscode/
 *.code-workspace
-.env
-.env.*
-!.env.example
-node_modules/
-.next/
-dist/
-build/
-__pycache__/
-*.pyc
-.venv/
-venv/
-target/
-vendor/
-*.log
-coverage/
-.cache/
-tmp/
-
-# MCP config (contains secrets)
-.mcp.json
-
-# ── GSD baseline (auto-generated) ──
-.gsd-id
-.bg-shell/
-.artifacts/
-
-# Local credentials and generated workspace files (never commit)
-/.gdrive-token.json
-/scripts/credentials*.json
-/.claude/settings.local.json
-/.claude/worktrees/
-/supabase/.temp/
-~$*
-/.embed-query.json
-/50%

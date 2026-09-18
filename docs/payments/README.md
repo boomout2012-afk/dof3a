@@ -22,15 +22,11 @@ and a recorded reason.
    If the dedicated key is absent, `GEMINI_API_KEY` is used. With extraction off or
    unavailable, evidence stays available for manual review; no receipt is
    automatically accepted. CSV and XLSX extraction is local to the server.
-4. Provision the intended administrator using a trusted SQL session. Resolve the
-   person's actual Supabase auth user ID first, then run:
-
-   ```sql
-   insert into public.payment_admins (user_id)
-   values ('REPLACE_WITH_CONFIRMED_AUTH_USER_UUID');
-   ```
-
-   Profile fields and browser requests cannot grant this role.
+4. Provision the intended administrator using the trusted
+   [administration setup](../admin/README.md). Current authorization requires an
+   `owner` or `payments` role in `admin_memberships`; inserting a legacy
+   `payment_admins` row alone does not grant access. Profile fields and browser
+   requests cannot grant this role.
 5. In administration, set the SDG price and premium chat, quiz and guide limits.
    Set actual owned receiving accounts; never copy recipients from sample images.
    Plans and banks are disabled by default. A plan and at least one bank must be
@@ -182,5 +178,6 @@ server (default port 55439); remote URLs are refused. Browser smoke tests use
 synthetic local auth/payment fixtures and Chrome, never production users or bank
 images. Reports and screenshots go to ignored `.artifacts/payments-ui/`.
 
-Implementation records and resolved review findings are under
-`.planning/quick/260917-jlr-implement-approved-receipt-payments-and-/`.
+See the [database contract](database.md) for RPC parameters and invariants, and the
+[backend/database release record](../releases/2026-09-18-backend-database.md) for
+verification and deployment history.
