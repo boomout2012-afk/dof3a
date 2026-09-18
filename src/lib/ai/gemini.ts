@@ -2,11 +2,19 @@ import type { AIProvider } from "./types";
 import { readStreamEvents } from "../stream-events";
 
 type GeminiContent = {
+  error?: unknown;
+  promptFeedback?: { blockReason?: string };
   candidates?: {
+    finishReason?: string;
     content?: { parts?: { text?: string; thought?: boolean }[] };
   }[];
 };
 function responseText(data: GeminiContent): string {
+  if (data.error) throw new Error("GeminiProvider: Generation failed.");
+  if (data.promptFeedback?.blockReason) throw new Error("GeminiProvider: Response blocked.");
+  const finishReason = data.candidates?.[0]?.finishReason;
+  if (finishReason && finishReason !== "STOP" && finishReason !== "FINISH_REASON_UNSPECIFIED")
+    throw new Error("GeminiProvider: Response incomplete or blocked.");
   return (
     data.candidates?.[0]?.content?.parts
       ?.filter((part) => !part.thought)
@@ -92,8 +100,10 @@ export class GeminiProvider implements AIProvider {
     const responseBody = res.body;
     const adaptedStream = (async function* () {
       let receivedText = false;
+      let completed = false;
       for await (const event of readStreamEvents<GeminiContent>(responseBody)) {
         const content = responseText(event);
+        if (event.candidates?.[0]?.finishReason === "STOP") completed = true;
         if (content) {
           receivedText = true;
           yield { text: () => content };
@@ -101,6 +111,7 @@ export class GeminiProvider implements AIProvider {
       }
       if (!receivedText)
         throw new Error("GeminiProvider: No text returned by the model.");
+      if (!completed) throw new Error("GeminiProvider: Response stream incomplete.");
     })();
 
     return adaptedStream;
