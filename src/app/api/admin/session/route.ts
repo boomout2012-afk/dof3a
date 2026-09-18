@@ -10,7 +10,7 @@ export async function GET() {
       {
         role: session.role,
         email: session.user.email,
-        name: session.user.user_metadata?.full_name || "",
+        name: typeof session.user.user_metadata?.full_name === "string" ? session.user.user_metadata.full_name : "",
         destination: session.role ? "/admin" : "/dashboard",
       },
       { headers: { "Cache-Control": "private, no-store" } },

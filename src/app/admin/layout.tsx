@@ -22,7 +22,7 @@ export default async function AdminLayout({
       <AdminFrame
         role={session.role}
         email={session.user.email || ""}
-        name={session.user.user_metadata?.full_name || ""}
+        name={typeof session.user.user_metadata?.full_name === "string" ? session.user.user_metadata.full_name : ""}
       >
         {children}
       </AdminFrame>

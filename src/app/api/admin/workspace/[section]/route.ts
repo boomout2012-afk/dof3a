@@ -67,7 +67,8 @@ export async function GET(
       return {
         id,
         email: account.data.user.email,
-        name: account.data.user.user_metadata?.full_name || "",
+        name: typeof account.data.user.user_metadata?.full_name === "string"
+          ? account.data.user.user_metadata.full_name : "",
         grants: checked(grants),
         orders: checked(orders),
         usage: checked(usage),
