@@ -47,7 +47,7 @@ try {
     GRANT ALL ON storage.objects TO authenticated,anon,service_role;
     CREATE POLICY old_broad_storage_policy ON storage.objects FOR ALL TO authenticated USING(true) WITH CHECK(true);
   `);
-  await db.query(await readFile(new URL('../supabase/migrations/002_receipt_payments.sql', import.meta.url), 'utf8'));
+  await db.query(await readFile(new URL('../supabase/migrations/20260917130248_receipt_payments.sql', import.meta.url), 'utf8'));
   console.log(`Migration 002 applied to disposable ${database}`);
   await runPaymentDatabaseTests(parsed.href);
   // The existing installation has the admin workspace before quiz migration 003.
@@ -68,7 +68,7 @@ try {
     GRANT SELECT ON public.quizzes,public.quiz_questions TO authenticated;
     GRANT SELECT ON auth.users TO service_role;
   `);
-  await db.query(await readFile(new URL('../supabase/migrations/003_usage_and_grading.sql', import.meta.url), 'utf8'));
+  await db.query(await readFile(new URL('../supabase/migrations/20260918100437_usage_and_grading.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../supabase/tests/usage-grading.sql', import.meta.url), 'utf8'));
   await runUsageConcurrencyTests(parsed.href);
   console.log('Migration 003 and usage/grading database assertions passed.');

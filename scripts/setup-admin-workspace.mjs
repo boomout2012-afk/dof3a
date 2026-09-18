@@ -37,7 +37,7 @@ const migration = readiness.error
   : "";
 // This correction is idempotent and is required for existing workspaces too.
 const hardening = await readFile(new URL(
-  "../supabase/migrations/20260918093816_harden_admin_authority.sql",
+  "../supabase/migrations/20260918100448_harden_admin_authority.sql",
   import.meta.url,
 ), "utf8");
 const ownerSQL = `

@@ -1,0 +1,61 @@
+{
+  "project_ref": "vofghmnqqqbxdeddzetx",
+  "verified_at": "2026-09-18",
+  "schema_fingerprint": "b24bcab2c9e063e4b626e17f43ee08d7",
+  "recorded": [
+    {
+      "version": "20260331151947",
+      "name": "remove_legacy_subjects",
+      "sql_md5": "6e48194c4b265cf50d531d9e60235c90",
+      "compact_md5": "b8756e7f199feeaf74690fad471a2514"
+    },
+    {
+      "version": "20260411210258",
+      "name": "usage_limits_infrastructure",
+      "sql_md5": "3d36b556fb7e3c61444e3f661dfb6ffe",
+      "compact_md5": "69f6fe99b5ec16c2ac88587d61235d71"
+    },
+    {
+      "version": "20260412001914",
+      "name": "daily_usage_limits",
+      "sql_md5": "5fe5e980b73de9c4c6ee84f11f21ebad",
+      "compact_md5": "e96cdbadcb25e0a744c446c3e7e1d510"
+    },
+    {
+      "version": "20260917130248",
+      "name": "receipt_payments",
+      "sql_md5": "0e4f60679abfb9f64a0a71b1d72ecce6",
+      "compact_md5": "b5e15308fa985d6f787385b8dbce0a48"
+    },
+    {
+      "version": "20260918100437",
+      "name": "usage_and_grading",
+      "sql_md5": "39779b984a6d66602035e3369f51f895",
+      "compact_md5": "a2ce8d6cc9c3177cbadbc1767d8ba34e"
+    },
+    {
+      "version": "20260918100448",
+      "name": "harden_admin_authority",
+      "sql_md5": "3cbf7cc4d69e7ee4ad90594db59ef425",
+      "compact_md5": "ca1a3443b21a724f62a4bb0dd58a708e"
+    },
+    {
+      "version": "20260918100502",
+      "name": "restrict_trigger_function_execution",
+      "sql_md5": "e4f000fe3ffe6a19bf1bc8d73e79e81f",
+      "compact_md5": "b1e6244557dd3fb7bd6e298e9563782e"
+    }
+  ],
+  "missing": [
+    {
+      "version": "001",
+      "name": "multi_format_quiz",
+      "compact_md5": "4e79250c72ca09cf3a0efa84d04d5503"
+    },
+    {
+      "version": "20260917150815",
+      "name": "admin_workspace",
+      "compact_md5": "e0f14276a9bb38305000f03e5a2bc6ac"
+    }
+  ]
+}

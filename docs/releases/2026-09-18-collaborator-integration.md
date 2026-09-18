@@ -20,17 +20,17 @@ ready build to `https://dof3a.vercel.app`.
 
 | Repository migration | Recorded hosted version |
 |---|---|
-| `003_usage_and_grading.sql` | `20260918100437` |
-| `20260918093816_harden_admin_authority.sql` | `20260918100448` |
-| `20260918094707_restrict_trigger_function_execution.sql` | `20260918100502` |
+| `20260918100437_usage_and_grading.sql` | `20260918100437` |
+| `20260918100448_harden_admin_authority.sql` | `20260918100448` |
+| `20260918100502_restrict_trigger_function_execution.sql` | `20260918100502` |
 
 Supabase MCP assigns its own application timestamp. Receipt migration `002` was
-previously recorded as `20260917130248`. The administration workspace migration
-`20260917150815_admin_workspace.sql` already exists in the database from SQL Editor
-execution but is not recorded in migration history. Before future blanket
-`supabase db push`, reconcile this baseline using the documented migration repair
-workflow after verifying the existing schema. Do not rerun its CREATE TABLE SQL or
-apply the table above again merely because local and hosted versions differ.
+recorded as `20260917130248`. The later
+[history reconciliation](../database-migration-history.md) renames these files to
+their recorded versions and restores three older migration files. At deployment,
+the administration workspace existed from SQL Editor execution without its history
+entry; the runbook documents its schema verification and history-only repair.
+Do not rerun its CREATE TABLE SQL or apply the migrations above again.
 
 Migration 003 preserved all data and usage counters. The 12 completed quizzes remain
 readable. The 37 older unfinished quizzes require regeneration because they lack a

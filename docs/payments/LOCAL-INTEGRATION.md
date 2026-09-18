@@ -31,7 +31,7 @@ allowance, exhaustion, unavailable verification, authentication and invalid inpu
 
 ## Remaining environment setup
 
-Migration `supabase/migrations/003_usage_and_grading.sql` still needs to be applied
+Migration `supabase/migrations/20260918100437_usage_and_grading.sql` still needs to be applied
 to the connected database through the coordinated release process documented in
 README.md. Until then, quiz generation and the new grading workflow cannot operate
 against that database. Subscription allowance RPCs also need that migration.

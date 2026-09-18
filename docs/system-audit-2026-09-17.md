@@ -65,7 +65,7 @@ because the quota was exhausted. Integration tests now stop early on failure and
 do not repeatedly retry a 429 quota response.
 
 The connected database is still missing
-`supabase/migrations/003_usage_and_grading.sql`. Its quiz-generation and grading
+`supabase/migrations/20260918100437_usage_and_grading.sql`. Its quiz-generation and grading
 tables/functions and subscription-usage RPCs must be released with this app using
 the coordinated process in [payments/README.md](payments/README.md). Do not apply
 its restrictive quiz-write policies while an incompatible older app is serving
