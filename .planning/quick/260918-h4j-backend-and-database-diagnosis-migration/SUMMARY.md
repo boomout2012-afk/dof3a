@@ -1,7 +1,7 @@
 # Backend, database and credential follow-up
 
-Status: database and reviewed application changes released; main synchronization
-and final production verification in progress.
+Status: completed. Database and reviewed application changes are released and
+merged into main (`3047351`).
 
 ## Completed
 
@@ -45,10 +45,17 @@ and final production verification in progress.
   401, while modern Auth/service requests return 200. Google revocation is complete.
 - Public production verification passed 15 routes with expected 200/401 responses.
 
-## Pending
+- Merged and pushed the reviewed maintenance commits to main. The production
+  owner/student smoke passed 22 checks and 18 API reads after legacy credential
+  retirement, with zero browser errors, HTTP 5xx or unintended writes.
 
-- Merge the reviewed commits into main and verify the resulting production build.
-- Finish the production owner/student smoke after retiring old credentials.
+## Operational notes
+
+Checkout and bank accounts remain disabled pending their existing activation
+requirements. Drive ingestion requires fresh consent after OAuth revocation.
+Supabase leaked-password protection requires a paid plan; no upgrade was made.
+The user's existing document modification and external knowledge-file deletion
+were preserved outside these commits.
 
 Detailed behavior and release evidence:
 [`docs/releases/2026-09-18-backend-database.md`](../../../../docs/releases/2026-09-18-backend-database.md).

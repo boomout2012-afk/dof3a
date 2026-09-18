@@ -126,6 +126,9 @@ rapid navigation; isolated account/resize checks and the full settled-navigation
 run were clean. The smoke harness now waits for hydration before the next page,
 screenshot or resize; no application source change or error suppression was used.
 Public production checks passed all 15 routes, including expected anonymous 401s.
+After credential retirement, the real production owner/student browser smoke also
+passed 22 checks and 18 API reads with zero browser errors, HTTP 5xx or unintended
+writes. The reviewed commits were merged and pushed to main as `3047351`.
 
 Browser evidence is in ignored `.artifacts/payments-ui/` and
 `.artifacts/collaborator-live/`. Fixture tests used synthetic records; live checks
