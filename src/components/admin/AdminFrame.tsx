@@ -263,6 +263,7 @@ export function AdminFrame({
             <div className="flex items-center gap-2">
               <Link
                 href="/dashboard?preview=student"
+                prefetch={true}
                 className="admin-preview-link"
               >
                 <ExternalLink size={16} />

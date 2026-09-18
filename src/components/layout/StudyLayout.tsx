@@ -22,6 +22,8 @@ import { createClient } from "@/lib/supabase/client";
 import ThemeToggle from "@/components/ThemeToggle";
 import Brand from "@/components/Brand";
 
+// These fixed routes render client page shells. Prefetching their RSC payloads
+// avoids a server wait on each click; page data still loads from live APIs.
 const navItems = [
   { href: "/dashboard", label: "مساحتي", icon: LayoutDashboard },
   { href: "/chat", label: "اسأل دفعة", icon: MessageCircle },
@@ -115,6 +117,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={true}
                     className="flex items-center gap-3 p-3 rounded-xl text-sm hover:bg-bg-hover"
                   >
                     <item.icon size={17} />
@@ -146,6 +149,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
                 aria-current={active(item.href) ? "page" : undefined}
               >
                 <item.icon size={19} strokeWidth={1.7} />
@@ -160,6 +164,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
                   aria-current={active(item.href) ? "page" : undefined}
                 >
                   <item.icon size={19} strokeWidth={1.7} />
@@ -207,6 +212,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
           <Link
             key={item.href}
             href={item.href}
+            prefetch={true}
             aria-current={active(item.href) ? "page" : undefined}
           >
             <item.icon size={21} strokeWidth={1.7} />
