@@ -2,6 +2,11 @@
 
 Project: `vofghmnqqqbxdeddzetx`. Baseline verified on 18 September 2026.
 
+Current status: **15 local versions match the live history** after the advisor
+follow-up on 18 September 2026. The final CLI dry run reports
+`Remote database is up to date.` See the
+[advisor and maintenance report](releases/2026-09-18-supabase-advisors.md).
+
 The guarded repair was applied successfully on 18 September 2026. The resulting
 history contained all nine canonical baseline versions. Existing history and
 application schema were preserved. New additive migrations are tracked separately.
@@ -120,9 +125,20 @@ out of generated SQL, command arguments, documentation and committed files.
 The repair SQL passed 11 disposable PostgreSQL checks: schema/history/source
 drift aborts, exactly two source-preserving inserts, unchanged existing history
 and sentinel application data, and rejection of a repeated repair. Live CLI
-dry-run success is separate from those local checks. After the four additive
-migrations on 18 September, the hosted history contains 13 versions and the CLI
-dry run reports `upToDate: true` with no pending migrations.
+dry-run success is separate from those local checks. The first four additive
+migrations on 18 September brought the hosted history to 13 versions. Two further
+migrations were then applied through `supabase db push`:
+
+| Migration | Purpose |
+|---|---|
+| `20260918170931_isolate_authenticated_usage_implementations.sql` | Move three guarded usage implementations into `app_private`, retaining public invoker RPC wrappers |
+| `20260918171045_index_remaining_foreign_keys.sql` | Add 12 full foreign-key indexes while preserving existing indexes and constraints |
+
+The final local/live comparison matches all 15 versions. The dry run reports
+`Remote database is up to date.` Storage-index repair, `ANALYZE`, and routine
+`VACUUM ANALYZE` were maintenance operations and did not create migration entries.
+Their results and remaining platform warnings are recorded in the
+[advisor and maintenance report](releases/2026-09-18-supabase-advisors.md).
 
 The CLI behavior and filename rules were checked against current
 [repair documentation](https://github.com/supabase/cli/blob/develop/apps/cli/docs/supabase/migration/repair.md),
