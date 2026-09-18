@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, createContext, useContext, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
@@ -99,7 +99,6 @@ export function AdminFrame({
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -145,8 +144,7 @@ export function AdminFrame({
       setBusy(false);
       return;
     }
-    router.replace("/auth/login?next=/admin");
-    router.refresh();
+    window.location.replace("/auth/login?next=/admin");
   }
   const active = (href: string) =>
     href.includes("?")

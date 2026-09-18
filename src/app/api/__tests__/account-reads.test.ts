@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   getUser: vi.fn(),
 }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/require-auth", () => ({ requireAuth: mocks.auth }));
 vi.mock("@/lib/admin/server", () => ({ getAdminRole: mocks.role }));
 vi.mock("@/lib/payments/server", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 import { GET as profile } from "@/app/api/profile/route";
+import { loadAccountIdentity } from "@/lib/profile/server";
 import { GET as progress } from "@/app/api/progress/route";
 import { GET as guides } from "@/app/api/guides/route";
 
@@ -73,6 +75,32 @@ describe("account reads", () => {
     result = { data: null, error: null };
     mocks.role.mockResolvedValue("owner");
     expect((await profile()).status).toBe(200);
+  });
+  it("shares the same identity fields between the server bootstrap and profile endpoint", async () => {
+    result.data = { id: user.id, full_name: "Student", academic_path: "sciences", selected_subjects: ["math"], language_preference: "ar" };
+    const initial = await loadAccountIdentity();
+    expect(initial.status).toBe("ready");
+    expect(await (await profile()).json()).toEqual(initial.status === "ready" ? initial.identity : null);
+    expect(select).toHaveBeenCalledWith("id, full_name, academic_path, selected_subjects, language_preference");
+  });
+  it("does not persist an identity across separate requests or account changes", async () => {
+    result.data = { id: user.id, selected_subjects: ["math"] };
+    await loadAccountIdentity();
+    mocks.auth.mockResolvedValue({ user: { ...user, id: "different-user" }, error: null, supabase: { from: mocks.from } });
+    result.data = { id: "different-user", selected_subjects: ["math"] };
+    const next = await loadAccountIdentity();
+    expect(next).toMatchObject({ status: "ready", identity: { id: "different-user" } });
+    expect(eq).toHaveBeenLastCalledWith("id", "different-user");
+  });
+  it("fails closed when membership lookup fails", async () => {
+    mocks.role.mockRejectedValue(new Error("membership unavailable"));
+    expect(await loadAccountIdentity()).toEqual({ status: "unavailable" });
+    expect((await profile()).status).toBe(503);
+  });
+  it("does not pass malformed metadata names to the preview layout", async () => {
+    mocks.auth.mockResolvedValue({ user: { ...user, user_metadata: { full_name: {} } }, error: null, supabase: { from: mocks.from } });
+    mocks.role.mockResolvedValue("owner");
+    expect(await loadAccountIdentity()).toMatchObject({ status: "ready", identity: { name: "" } });
   });
   it.each([profile, progress])(
     "rejects unauthenticated account reads",

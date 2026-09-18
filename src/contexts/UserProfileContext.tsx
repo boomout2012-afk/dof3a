@@ -4,15 +4,18 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   getSubjectsForPath,
   type AcademicPath,
   type Subject,
 } from "@/lib/constants";
+import type { AccountIdentity } from "@/lib/profile/types";
+import StudyLoading from "@/components/layout/StudyLoading";
 
 export interface UserProfile {
   id: string;
@@ -31,118 +34,100 @@ interface UserProfileContextValue {
 
 const UserProfileContext = createContext<UserProfileContextValue | null>(null);
 
-export function UserProfileProvider({ children }: { children: ReactNode }) {
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isAdminPreview, setIsAdminPreview] = useState(false);
+export function UserProfileProvider({
+  initialIdentity,
+  children,
+}: {
+  initialIdentity: AccountIdentity | null;
+  children: ReactNode;
+}) {
   const router = useRouter();
-  const [error, setError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const searchParams = useSearchParams();
+  // Keep preview active across links within the mounted study layout, just as
+  // before. Its initial value is available during both SSR and hydration.
+  const [previewEnabled] = useState(() => searchParams.get("preview") === "student");
+  const [recoveredIdentity, setRecoveredIdentity] = useState<AccountIdentity | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [unauthorized, setUnauthorized] = useState(false);
+  const pendingRequest = useRef<AbortController | null>(null);
+  const identity = initialIdentity ?? recoveredIdentity;
+  const isAdminPreview = Boolean(identity?.role && previewEnabled);
+  const destination = unauthorized ? "/auth/login"
+    : identity?.role && !previewEnabled ? "/admin"
+    : identity && !identity.role && !identity.profile?.selected_subjects?.length ? "/onboarding"
+    : null;
 
   useEffect(() => {
-    let cancelled = false;
-    let redirecting = false;
+    if (destination) router.replace(destination);
+  }, [destination, router]);
+
+  useEffect(() => () => {
+    pendingRequest.current?.abort();
+    pendingRequest.current = null;
+  }, []);
+
+  async function retryProfile() {
+    pendingRequest.current?.abort();
     const controller = new AbortController();
-    setLoading(true);
-    setError(false);
-
-    async function fetchProfile() {
-      try {
-        const response = await fetch("/api/profile", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (response.status === 401) {
-          router.replace("/auth/login");
-          return;
-        }
-        if (!response.ok) throw new Error("تعذّر تحميل الحساب");
-        const identity = await response.json();
-        if (cancelled) return;
-        if (identity.role) {
-          if (
-            new URLSearchParams(window.location.search).get("preview") !==
-            "student"
-          ) {
-            redirecting = true;
-            router.replace("/admin");
-            return;
-          }
-          setIsAdminPreview(true);
-          setProfile({
-            id: identity.id,
-            fullName: identity.name || "معاينة الطالب",
-            academicPath: "sciences",
-            selectedSubjects: [],
-            languagePreference: "ar",
-          });
-          setSubjects(getSubjectsForPath("sciences"));
-          return;
-        }
-        const data = identity.profile;
-        if (!data) throw new Error("تعذّر تحميل الملف الشخصي");
-
-        const selectedSubjects: string[] = data.selected_subjects ?? [];
-
-        if (selectedSubjects.length === 0) {
-          redirecting = true;
-          router.push("/onboarding");
-          // Keep loading true so children don't flash unfiltered content
-          return;
-        }
-
-        const academicPath = data.academic_path as AcademicPath;
-        const userProfile: UserProfile = {
-          id: data.id,
-          fullName: data.full_name,
-          academicPath,
-          selectedSubjects,
-          languagePreference: data.language_preference as "ar" | "en",
-        };
-
-        setProfile(userProfile);
-        setSubjects(
-          getSubjectsForPath(academicPath).filter((subject) =>
-            selectedSubjects.includes(subject.id),
-          ),
-        );
-      } catch (err) {
-        if (!cancelled) {
-          setError(true);
-          console.error("[UserProfile] Unexpected error:", err);
-        }
-      } finally {
-        if (!cancelled && !redirecting) {
-          setLoading(false);
-        }
+    pendingRequest.current = controller;
+    setRetrying(true);
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch("/api/profile", { cache: "no-store", signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (response.status === 401) {
+        setUnauthorized(true);
+        return;
+      }
+      if (!response.ok) throw new Error("Profile unavailable");
+      const nextIdentity: AccountIdentity = await response.json();
+      if (!nextIdentity.role && !nextIdentity.profile) throw new Error("Profile unavailable");
+      if (!controller.signal.aborted) setRecoveredIdentity(nextIdentity);
+    } catch {
+      // Keep the recoverable error state; never render unfiltered study content.
+    } finally {
+      window.clearTimeout(timeout);
+      if (pendingRequest.current === controller) {
+        pendingRequest.current = null;
+        setRetrying(false);
       }
     }
+  }
 
-    fetchProfile();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [router, attempt]);
-
-  if (error)
+  if (destination || retrying) return <StudyLoading />;
+  if (!identity) {
     return (
       <div role="alert" className="m-auto p-8 text-center text-text-primary">
         <p>تعذّر تحميل حسابك. تحقق من الاتصال وحاول تاني.</p>
-        <button
-          className="btn-gradient mt-4 rounded-xl px-5 py-3"
-          onClick={() => setAttempt((value) => value + 1)}
-        >
+        <button className="btn-gradient mt-4 rounded-xl px-5 py-3" onClick={() => void retryProfile()}>
           إعادة المحاولة
         </button>
       </div>
     );
+  }
+
+  const data = identity.profile;
+  const academicPath = isAdminPreview ? "sciences" : data!.academic_path as AcademicPath;
+  const selectedSubjects = isAdminPreview ? [] : data!.selected_subjects ?? [];
+  const profile: UserProfile = isAdminPreview ? {
+    id: identity.id,
+    fullName: identity.name || "معاينة الطالب",
+    academicPath,
+    selectedSubjects,
+    languagePreference: "ar",
+  } : {
+    id: data!.id,
+    fullName: data!.full_name,
+    academicPath,
+    selectedSubjects,
+    languagePreference: data!.language_preference as "ar" | "en",
+  };
+  const subjects = getSubjectsForPath(academicPath).filter((subject) =>
+    isAdminPreview || selectedSubjects.includes(subject.id),
+  );
 
   return (
-    <UserProfileContext.Provider
-      value={{ profile, subjects, loading, isAdminPreview }}
-    >
+    <UserProfileContext.Provider value={{ profile, subjects, loading: false, isAdminPreview }}>
       {children}
     </UserProfileContext.Provider>
   );
@@ -150,8 +135,6 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
 export function useProfile(): UserProfileContextValue {
   const ctx = useContext(UserProfileContext);
-  if (!ctx) {
-    throw new Error("useProfile must be used within a <UserProfileProvider>");
-  }
+  if (!ctx) throw new Error("useProfile must be used within a <UserProfileProvider>");
   return ctx;
 }
