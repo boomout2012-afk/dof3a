@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useProfile } from "@/contexts/UserProfileContext";
 import MathMarkdown from "@/components/MathMarkdown";
 import QuestionRenderer from "@/components/quiz/QuestionRenderer";
@@ -58,7 +58,7 @@ interface QuizHistoryEntry {
   subject_id: string;
   chapter: string | null;
   question_count: number;
-  score: number;
+  score: number | null;
   status: string;
   created_at: string;
   subjects: { name_ar: string; name_en: string; icon: string } | null;
@@ -70,6 +70,7 @@ type Tab = "quiz" | "history";
 
 export default function QuizPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { subjects } = useProfile();
 
   /* quiz state */
@@ -194,7 +195,10 @@ export default function QuizPage() {
             questionId: q.id,
             answer: answers[idx] || "",
           })),
-        }, controller.signal, () => setGradingProgress(true));
+        }, controller.signal, () => {
+          setGradingProgress(true);
+          window.dispatchEvent(new Event("quiz-submitted"));
+        });
       if (controller.signal.aborted) return;
       setResultQuestions(data.questions || []);
       const totalEarned = (data.questions || []).reduce(
@@ -212,6 +216,8 @@ export default function QuizPage() {
         percent: data.score,
       });
       setSubmitted(true);
+      window.dispatchEvent(new Event("quiz-submitted"));
+      window.dispatchEvent(new Event("quiz-review-updated"));
       fireConfettiBurst();
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "تعذّر الاتصال. أعد المحاولة؛ لن يُخصم رصيد إضافي للتصحيح.");
@@ -238,8 +244,8 @@ export default function QuizPage() {
 
   /* ---------- load history ---------- */
 
-  const loadHistory = useCallback(async () => {
-    setHistoryLoading(true);
+  const loadHistory = useCallback(async (background = false) => {
+    if (!background) setHistoryLoading(true);
     setHistoryError(false);
     try {
       const res = await fetch("/api/quiz/history");
@@ -257,6 +263,15 @@ export default function QuizPage() {
     if (tab === "history") {
       loadHistory();
     }
+  }, [tab, loadHistory]);
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "history") setTab("history");
+  }, [searchParams]);
+  useEffect(() => {
+    const refresh = () => { if (tab === "history") void loadHistory(true); };
+    window.addEventListener("quiz-review-updated", refresh);
+    return () => window.removeEventListener("quiz-review-updated", refresh);
   }, [tab, loadHistory]);
 
   /* ---------- helpers ---------- */
@@ -584,7 +599,7 @@ export default function QuizPage() {
                   {error}
                 </p>
               )}
-              {submitting && gradingProgress && <p role="status" className="mb-4 text-text-secondary">جاري متابعة التصحيح تلقائياً. إجاباتك محفوظة؛ قد يستغرق الامتحان الطويل بضع دقائق.</p>}
+              {submitting && gradingProgress && <p role="status" className="mb-4 text-text-secondary">إجاباتك محفوظة والامتحان قيد التصحيح. تقدر تغادر الصفحة وتتابع النتيجة من <Link href="/quiz?tab=history" onClick={() => setTab("history")} className="text-primary-400 underline">السجل</Link> بدون إعادة الامتحان.</p>}
               {submissionLocked && !submitted && !submitting && quizId && (
                 <Link
                   className="block mb-4 text-primary-400 underline"
@@ -658,7 +673,7 @@ export default function QuizPage() {
               {history.map((quiz) => (
                 <Link
                   key={quiz.id}
-                  href={`/quiz/${quiz.id}/results`}
+                  href={quiz.status === "completed" ? `/quiz/${quiz.id}/results` : `/quiz/${quiz.id}`}
                   className="glass rounded-xl p-4 flex items-center gap-4 hover:bg-bg-raised/80 transition-colors group block"
                 >
                   <span className="text-2xl shrink-0">
@@ -674,11 +689,11 @@ export default function QuizPage() {
                     </p>
                   </div>
                   <div className="text-left shrink-0 flex items-center gap-2">
-                    <span
-                      className={`text-lg font-bold ${scoreColor(quiz.score)}`}
-                    >
-                      {quiz.score}%
-                    </span>
+                    {quiz.status === "completed" ? <span className={`text-lg font-bold ${scoreColor(quiz.score ?? 0)}`}>{quiz.score}%</span>
+                      : <span className="text-sm font-bold text-primary-400 flex items-center gap-2">
+                        {quiz.status === "grading" && <Loader2 size={16} className="animate-spin" />}
+                        {quiz.status === "grading" ? "قيد التصحيح" : quiz.status === "review_required" ? "تعذّر التصحيح · الإجابات محفوظة" : "لم يُسلّم بعد"}
+                      </span>}
                     <ChevronLeft className="h-5 w-5 text-text-muted group-hover:text-text-secondary transition-colors" />
                   </div>
                 </Link>

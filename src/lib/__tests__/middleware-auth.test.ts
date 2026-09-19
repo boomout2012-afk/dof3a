@@ -12,6 +12,18 @@ beforeEach(() => {
   mocks.client.mockReturnValue({ auth: { getClaims: mocks.claims, getUser: mocks.user } });
 });
 describe("verified navigation sessions", () => {
+  it.each(["/api/quiz/history?pending=true", "/api/quiz/saved-id", "/api/usage"])("keeps review status reads out of the AI generation budget: %s", async path => {
+    await middleware(new NextRequest("http://localhost" + path));
+    expect(mocks.limit).toHaveBeenCalledWith("unknown:study-read", { windowMs: 60000, maxRequests: 120 });
+  });
+  it("gives saved-review polling its own bounded budget", async () => {
+    await middleware(new NextRequest("http://localhost/api/quiz/submit", { method: "POST" }));
+    expect(mocks.limit).toHaveBeenCalledWith("unknown:quiz-review", { windowMs: 60000, maxRequests: 120 });
+  });
+  it("keeps new AI generations at the existing rate limit", async () => {
+    await middleware(new NextRequest("http://localhost/api/quiz/generate", { method: "POST" }));
+    expect(mocks.limit).toHaveBeenCalledWith("unknown:study", { windowMs: 60000, maxRequests: 20 });
+  });
   it("uses verified claims for page navigation", async () => {
     expect((await middleware(new NextRequest("http://localhost/quiz"))).status).toBe(200);
     expect(mocks.claims).toHaveBeenCalledOnce();

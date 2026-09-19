@@ -3,7 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 /**
  * GET /api/quiz/history
- * List the authenticated user's completed quizzes, most recent first.
+ * List saved exams, including submitted reviews and unfinished attempts.
  * Optional query param: ?subjectId=<uuid> to filter by subject.
  */
 export async function GET(req: NextRequest) {
@@ -18,15 +18,17 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const subjectId = searchParams.get("subjectId");
+  const pendingOnly = searchParams.get("pending") === "true";
 
   let query = supabase
     .from("quizzes")
     .select(
-      "id, subject_id, chapter, question_count, score, status, created_at, subjects(name_ar, name_en, icon)",
+      pendingOnly ? "id, status" : "id, subject_id, chapter, question_count, score, status, created_at, subjects(name_ar, name_en, icon)",
     )
     .eq("user_id", user.id)
-    .eq("status", "completed")
     .order("created_at", { ascending: false });
+
+  if (pendingOnly) query = query.eq("status", "grading").limit(20);
 
   if (subjectId) {
     query = query.eq("subject_id", subjectId);
@@ -42,5 +44,5 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  return NextResponse.json({ quizzes: quizzes ?? [] });
+  return NextResponse.json({ quizzes: quizzes ?? [] }, { headers: { "Cache-Control": "private, no-store" } });
 }

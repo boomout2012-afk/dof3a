@@ -22,6 +22,7 @@ import { GET as profile } from "@/app/api/profile/route";
 import { loadAccountIdentity } from "@/lib/profile/server";
 import { GET as progress } from "@/app/api/progress/route";
 import { GET as guides } from "@/app/api/guides/route";
+import { GET as history } from "@/app/api/quiz/history/route";
 
 const user = { id: "student-id", user_metadata: { full_name: "Student" } };
 let result: { data: unknown; error: unknown };
@@ -54,6 +55,20 @@ beforeEach(() => {
 });
 
 describe("account reads", () => {
+  it("keeps pending and grading exams in the owner's history", async () => {
+    result.data = [{ id: "quiz", status: "grading", score: null }];
+    const response = await history(new NextRequest("http://localhost/api/quiz/history"));
+    expect(await response.json()).toEqual({ quizzes: result.data });
+    expect(eq).toHaveBeenCalledWith("user_id", user.id);
+    expect(eq).not.toHaveBeenCalledWith("status", "completed");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+  it("loads only submitted reviews for the background monitor", async () => {
+    await history(new NextRequest("http://localhost/api/quiz/history?pending=true"));
+    expect(eq).toHaveBeenCalledWith("user_id", user.id);
+    expect(eq).toHaveBeenCalledWith("status", "grading");
+    expect(select).toHaveBeenCalledWith("id, status");
+  });
   it("returns only the authenticated profile with private caching", async () => {
     result.data = { id: user.id, selected_subjects: ["physics"] };
     const response = await profile();

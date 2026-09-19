@@ -134,6 +134,9 @@ try {
   assert.deepEqual((await serverOnlyPolicies()).rows, policiesAfter);
   console.log('Server-only policy checks passed: 10 restrictive policies, preflight rollback, unchanged data/ACL/RLS, denial despite accidental grants/permissive policies, and backend workflows.');
   await db.query(await readFile(new URL('../supabase/migrations/20260919125600_unlimited_admin_student_preview.sql', import.meta.url), 'utf8'));
+  await db.query(await readFile(new URL('../supabase/migrations/20260919134052_persist_quiz_review_status.sql', import.meta.url), 'utf8'));
+  await db.query(await readFile(new URL('../supabase/tests/quiz-review-status.sql', import.meta.url), 'utf8'));
+  console.log('Quiz review persistence checks passed: accepted status, immutable answers, resume without resubmission, saved scores, terminal review, and unchanged usage.');
   await db.query(await readFile(new URL('../supabase/tests/admin-preview-usage.sql', import.meta.url), 'utf8'));
   console.log('Unlimited admin preview checks passed: both roles, all features, exhausted allowance, uncharged usage, grading, forged metadata, impersonation and revocation.');
   await db.query(await readFile(new URL('../supabase/tests/private-usage-functions.sql', import.meta.url), 'utf8'));

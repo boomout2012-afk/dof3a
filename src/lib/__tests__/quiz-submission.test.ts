@@ -65,9 +65,9 @@ describe("quiz submission continuation", () => {
   it("stops after the bounded request count rather than looping forever", async () => {
     fetchMock.mockImplementation(async () => json({ retryable: true }, 202, { "Retry-After": "1" }));
     const pending = expect(submitQuizUntilComplete(submission, new AbortController().signal)).rejects.toThrow("إجاباتك محفوظة");
-    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.advanceTimersByTimeAsync(95_000);
     await pending;
-    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(fetchMock).toHaveBeenCalledTimes(96);
     expect(vi.getTimerCount()).toBe(0);
   });
 

@@ -1,4 +1,4 @@
-const MAX_REQUESTS = 12;
+const MAX_REQUESTS = 96;
 const MAX_WAIT_MS = 8 * 60_000;
 const REQUEST_TIMEOUT_MS = 65_000;
 const FALLBACK_MESSAGE = "لم يكتمل التصحيح بعد. إجاباتك محفوظة؛ يمكنك متابعة التصحيح دون خصم رصيد جديد.";
@@ -62,7 +62,7 @@ export async function submitQuizUntilComplete<Question>(
       let data: { retryable?: boolean; message?: string; score?: number; questions?: Question[] } | null = null;
       try {
         response = await fetch("/api/quiz/submit", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json", Prefer: "respond-async" },
           body, signal: requestController.signal,
         });
         try {
@@ -92,7 +92,8 @@ export async function submitQuizUntilComplete<Question>(
       if (!retryable) throw new Error(typeof data?.message === "string" ? data.message : FALLBACK_MESSAGE);
       const delay = retryDelay(response?.headers.get("Retry-After") ?? null);
       if (attempt === MAX_REQUESTS - 1 || Date.now() + delay >= deadline) throw new Error(FALLBACK_MESSAGE);
-      onProgress?.();
+      // Only an accepted response confirms that the answers are durably saved.
+      if (response?.status === 202) onProgress?.();
       await waitForRetry(delay, controller.signal);
     }
     throw new Error(FALLBACK_MESSAGE);

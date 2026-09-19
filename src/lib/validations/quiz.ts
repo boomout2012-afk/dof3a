@@ -12,8 +12,8 @@ export const quizSubmitSchema = z.object({
   quizId: z.string().uuid("Invalid quiz ID"),
   answers: z.array(z.object({
     questionId: z.string().uuid(),
-    answer: z.string(),
-  })).min(1, "At least one answer required"),
+    answer: z.string().max(10000),
+  })).min(1, "At least one answer required").max(20).optional(),
 });
 
 export type QuizSubmitRequest = z.infer<typeof quizSubmitSchema>;

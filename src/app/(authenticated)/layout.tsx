@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import StudyLayout from "@/components/layout/StudyLayout";
 import StudyLoading from "@/components/layout/StudyLoading";
+import QuizReviewMonitor from "@/components/quiz/QuizReviewMonitor";
 import { UserProfileProvider } from "@/contexts/UserProfileContext";
 import { loadAccountIdentity } from "@/lib/profile/server";
 
@@ -14,7 +15,7 @@ async function AuthenticatedStudyLayout({ children }: { children: ReactNode }) {
   }
   return (
     <UserProfileProvider key={identity?.id ?? "unavailable"} initialIdentity={identity}>
-      <StudyLayout>{children}</StudyLayout>
+      <StudyLayout><QuizReviewMonitor />{children}</StudyLayout>
     </UserProfileProvider>
   );
 }

@@ -34,12 +34,16 @@ export async function middleware(request: NextRequest) {
     // Different limits for auth vs AI routes
     const isAuthRoute = request.nextUrl.pathname.startsWith("/auth/") || request.nextUrl.pathname === "/api/auth/login";
     const isAdminRoute = request.nextUrl.pathname.startsWith("/api/admin/");
+    // Progress polling must not exhaust the budget for new AI generations.
+    // Review POSTs still require ownership, a lease and bounded grading attempts.
+    const isStudyRead = request.method === "GET" && (request.nextUrl.pathname.startsWith("/api/quiz/") || request.nextUrl.pathname === "/api/usage");
+    const isQuizReview = request.nextUrl.pathname === "/api/quiz/submit";
     const config = isAuthRoute
       ? { windowMs: 15 * 60 * 1000, maxRequests: 10 } // Auth: 10 requests per 15 min
-      : { windowMs: 60 * 1000, maxRequests: isAdminRoute ? 120 : 20 };
+      : { windowMs: 60 * 1000, maxRequests: isAdminRoute || isStudyRead || isQuizReview ? 120 : 20 };
 
     const result = rateLimit(
-      `${ip}:${passwordLogin ? "password-login" : isAuthRoute ? "auth" : isAdminRoute ? "admin" : "study"}`,
+      `${ip}:${passwordLogin ? "password-login" : isAuthRoute ? "auth" : isAdminRoute ? "admin" : isStudyRead ? "study-read" : isQuizReview ? "quiz-review" : "study"}`,
       config,
     );
     if (result.limited) {

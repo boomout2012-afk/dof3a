@@ -64,6 +64,10 @@ export default function QuizResultsPage() {
           return;
         }
         const data = await res.json();
+        if (data.quiz.status !== "completed") {
+          router.replace(`/quiz/${quizId}`);
+          return;
+        }
         setQuiz(data.quiz);
         setQuestions(data.questions);
       } catch {
@@ -73,7 +77,7 @@ export default function QuizResultsPage() {
       }
     }
     loadQuiz();
-  }, [quizId]);
+  }, [quizId, router]);
 
   function toggleExplanation(idx: number) {
     setExpandedExplanations((prev) => {
