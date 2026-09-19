@@ -67,7 +67,7 @@ export default function QuestionResult({
         {!isMCQ && score === null
           ? <span className="text-text-muted text-sm shrink-0" aria-label="الدرجة غير متاحة">—</span>
           : <ResultIndicator isCorrect={isCorrect} isPartial={isPartial} />}
-        <div className="flex-1 font-bold text-text-primary">
+        <div className="min-w-0 flex-1 font-bold text-text-primary">
           <MathMarkdown
             content={`${orderNum}. ${question}`}
             className="prose prose-sm max-w-none text-text-primary"

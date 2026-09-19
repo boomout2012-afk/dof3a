@@ -321,7 +321,7 @@ export default function ChatSessionPage() {
                 msg.role === "user" ? "justify-start" : "justify-end"
               }`}
             >
-              <div className="max-w-[85%] md:max-w-[70%]">
+              <div className="min-w-0 max-w-[85%] md:max-w-[70%]">
                 <div
                   className={`rounded-2xl px-5 py-3 ${
                     msg.role === "user"
@@ -331,7 +331,7 @@ export default function ChatSessionPage() {
                 >
                   {msg.role === "assistant" ? (
                     streaming && i === messages.length - 1 ? (
-                      <div className="prose prose-sm max-w-none whitespace-pre-wrap">
+                      <div className="prose prose-sm max-w-none whitespace-pre-wrap break-words">
                         {msg.content}
                       </div>
                     ) : (

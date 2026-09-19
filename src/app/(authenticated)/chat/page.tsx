@@ -275,7 +275,7 @@ export default function ChatPage() {
                 msg.role === "user" ? "justify-start" : "justify-end"
               }`}
             >
-              <div className="max-w-[90%] sm:max-w-[85%] md:max-w-[70%]">
+              <div className="min-w-0 max-w-[90%] sm:max-w-[85%] md:max-w-[70%]">
                 <div
                   className={`rounded-2xl px-4 py-3 ${
                     msg.role === "user"

@@ -351,6 +351,34 @@ select:focus {
   color: rgb(var(--color-text-secondary));
 }
 
+/* Keep prose inside chat bubbles and feedback cards, including long tokens. */
+.math-markdown {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Real equations retain their layout and scroll inside their own container. */
+.math-markdown :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+  padding-block: 0.25em;
+  direction: ltr;
+}
+.math-markdown .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25em;
+  direction: ltr;
+}
+.math-markdown .katex-display > .katex {
+  white-space: nowrap;
+}
+
 /* KaTeX theme-aware */
 .katex {
   color: rgb(var(--color-text-primary));

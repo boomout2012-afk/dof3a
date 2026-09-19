@@ -7,6 +7,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import katex from "katex";
 import { normalizeMath } from "@/lib/math-normalizer";
+import remarkArabicProse from "@/lib/remark-arabic-prose";
 
 interface Props {
   content: string;
@@ -114,9 +115,9 @@ export default function MathMarkdown({ content, className }: Props) {
   const normalized = normalizeMath(content);
 
   return (
-    <div ref={ref} className={className || "prose prose-sm max-w-none"}>
+    <div ref={ref} className={`math-markdown ${className || "prose prose-sm max-w-none"}`}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkArabicProse]}
         rehypePlugins={[[rehypeKatex, { strict: false, throwOnError: false }]]}
       >
         {normalized}
