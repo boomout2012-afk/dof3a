@@ -21,6 +21,22 @@ describe("usage allowance", () => {
       .toEqual({ allowed: false, remaining: 0, dailyLimit: 5, unavailable: false });
   });
 
+  it("accepts a database-authorized unlimited admin reservation", async () => {
+    const db = client({ data: [{ allowed: true, remaining: 2147483647, daily_limit: 2147483647 }], error: null });
+    expect(await checkUsage(db, "admin", "quiz", "quiz-id"))
+      .toMatchObject({ allowed: true, unavailable: false });
+    expect(db.rpc).toHaveBeenCalledWith("reserve_quiz_generation", { p_user_id: "admin", p_quiz_id: "quiz-id" });
+  });
+
+  it("exposes unlimited summaries without displaying the compatibility marker as credits", async () => {
+    const db = client({ data: ["chat", "quiz", "guide"].map(feature => ({
+      feature, used: 0, daily_limit: 2147483647, remaining: 2147483647,
+    })), error: null });
+    const summary = await getUsageSummary(db, "admin");
+    expect(summary).toHaveLength(3);
+    expect(summary.every(item => item.unlimited)).toBe(true);
+  });
+
   it("uses the database's current-day and effective-plan snapshot", async () => {
     const db = client({ data: [
       { feature: "chat", used: 0, daily_limit: 50, remaining: 50 },

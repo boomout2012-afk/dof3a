@@ -7,6 +7,7 @@ export interface UsageSummary {
   used: number;
   dailyLimit: number;
   remaining: number;
+  unlimited?: boolean;
 }
 
 interface UsageResult {
@@ -61,6 +62,9 @@ export async function getUsageSummary(supabase: SupabaseClient, userId: string):
     if (!row || !isCount(row.used) || !isCount(row.daily_limit) || !isCount(row.remaining)) {
       throw new Error("Usage is temporarily unavailable");
     }
-    return { feature, used: row.used, dailyLimit: row.daily_limit, remaining: row.remaining };
+    // The database bypasses counting for verified admin memberships. This marker
+    // preserves compatibility with the existing integer-only RPC contract.
+    const unlimited = row.daily_limit === 2147483647 && row.remaining === 2147483647;
+    return { feature, used: row.used, dailyLimit: row.daily_limit, remaining: row.remaining, ...(unlimited ? { unlimited: true } : {}) };
   });
 }

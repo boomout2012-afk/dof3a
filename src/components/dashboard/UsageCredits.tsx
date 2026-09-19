@@ -3,15 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { MessageCircle, ClipboardList, BookOpen } from "lucide-react";
-import type { UsageFeature } from "@/lib/usage";
-import { useProfile } from "@/contexts/UserProfileContext";
-
-interface UsageSummaryItem {
-  feature: UsageFeature;
-  used: number;
-  dailyLimit: number;
-  remaining: number;
-}
+import type { UsageFeature, UsageSummary } from "@/lib/usage";
 
 interface UsageCreditsProps {
   filter?: UsageFeature;
@@ -27,19 +19,17 @@ const FEATURE_META: Record<
 };
 
 export default function UsageCredits({ filter }: UsageCreditsProps) {
-  const { isAdminPreview } = useProfile();
-  const [usage, setUsage] = useState<UsageSummaryItem[] | null>(null);
+  const [usage, setUsage] = useState<UsageSummary[] | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    if (isAdminPreview) return;
     let cancelled = false;
 
     async function fetchUsage() {
       try {
         const res = await fetch("/api/usage");
         if (!res.ok) throw new Error("fetch failed");
-        const data: { usage: UsageSummaryItem[] } = await res.json();
+        const data: { usage: UsageSummary[] } = await res.json();
         if (!cancelled) {
           setUsage(data.usage);
           setError(false);
@@ -55,9 +45,7 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
       cancelled = true;
       window.removeEventListener("usage-updated", fetchUsage);
     };
-  }, [isAdminPreview]);
-
-  if (isAdminPreview) return null;
+  }, []);
   if (error)
     return (
       <p role="status" className="text-xs text-text-muted">
@@ -83,6 +71,13 @@ export default function UsageCredits({ filter }: UsageCreditsProps) {
   }
 
   const items = filter ? usage.filter((u) => u.feature === filter) : usage;
+
+  if (items.length > 0 && items.every(item => item.unlimited)) {
+    return <p role="status" className="rounded-xl border border-border bg-bg-card px-3 py-2 text-sm text-text-secondary">
+      <span className="font-bold text-primary-400">معاينة الطالب · استخدام غير محدود</span>
+      <span className="block mt-1 text-xs">المحادثات والامتحانات والملخصات متاحة لحساب الإدارة بدون حد يومي.</span>
+    </p>;
+  }
 
   // Filtered single-feature display (for chat/quiz/guides pages)
   if (filter && items.length > 0) {
