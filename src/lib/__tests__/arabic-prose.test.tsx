@@ -24,6 +24,21 @@ describe("Arabic prose incorrectly enclosed in math", () => {
     expect(arabicProseFromMath(`\\text{﴿\\textbf{${verse}}﴾ (٦٠)}`)).toBe(`﴿${verse}﴾ (٦٠)`);
   });
 
+  it.each(["text", "textrm", "textnormal", "textbf", "textit"])("recovers an explicitly textual short %s wrapper", command => {
+    expect(arabicProseFromMath(`\\${command}{س}`)).toBe("س");
+  });
+
+  it.each([
+    "س", "٢س", "(س،ص)", "س:ص", "س ص", "سَ صَ",
+    "\\text{س}:ص", "(\\text{س}،\\text{ص})",
+    "(أب،جد،هـو)", "(أب، جد، هـو)", "أب جد هـو", "جا س جتا ص ظا ع",
+  ])("preserves ambiguous Arabic math and its MathML: %s", value => {
+    expect(arabicProseFromMath(value)).toBeNull();
+    const html = renderToStaticMarkup(<MathMarkdown content={`$${value}$`} />);
+    expect(html).toContain('class="katex"');
+    expect(html).toContain("<math");
+  });
+
   it.each([
     "\\text{القوة} = m a",
     "\\frac{\\text{المسافة}}{\\text{الزمن}}",
