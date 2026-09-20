@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AuthShell from "@/components/AuthShell";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,6 +48,8 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [billingIntent, setBillingIntent] = useState(false);
+  useEffect(() => setBillingIntent(new URLSearchParams(window.location.search).get("next") === "/billing"), []);
   const router = useRouter();
   const supabase = createClient();
 
@@ -176,7 +178,7 @@ export default function SignupPage() {
         <p className="text-center text-sm text-text-muted">
           عندك حساب؟{" "}
           <Link
-            href="/auth/login"
+            href={billingIntent ? "/auth/login?next=/billing" : "/auth/login"}
             className="text-primary-400 hover:text-primary-300 font-medium"
           >
             سجل دخول

@@ -35,7 +35,7 @@ export default function OnboardingPage() {
         if (identity.role) { router.replace("/admin"); return; }
         if (!identity.profile) throw new Error("تعذّر تحميل بيانات الدراسة.");
         if (identity.profile.selected_subjects?.length) {
-          router.replace("/settings#study-subjects"); return;
+          router.replace(new URLSearchParams(window.location.search).get("next") === "/billing" ? "/billing" : "/settings#study-subjects"); return;
         }
         setCheckingProfile(false);
       } catch (cause) {
