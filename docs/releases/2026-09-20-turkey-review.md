@@ -5,7 +5,7 @@ They add public subscription pricing, dashboard promotions, fixed study tracks,
 unlimited study requests for verified administrators, persistent exam review,
 parallel written-answer grading, and wrapping for Arabic quotations.
 
-The release review corrected three regressions:
+The release review and browser verification corrected four issues:
 
 - Background grading refreshes could erase an unsubmitted exam's draft answers.
   Refreshes now preserve drafts while accepted answers remain server-owned.
@@ -14,6 +14,10 @@ The release review corrected three regressions:
 - Switching from signup to login, or returning to completed onboarding, could
   lose the intended billing destination. Only the fixed `/billing` destination
   is preserved; arbitrary return URLs remain rejected.
+- Administrator student preview previously lasted only while its layout stayed
+  mounted. A per-tab preference now survives reloads for the verified account.
+  Current server-side membership still controls authority; leaving preview and
+  successful logout clear the preference.
 
 ## Database and configuration
 
@@ -39,9 +43,14 @@ It used disposable loopback databases, with no production writes.
 
 The built application passed 25 anonymous API access checks and four public
 page checks. The homepage's current catalogue and Arabic pricing layout were
-also verified in the browser. All 721 automated tests passed across 47 files;
+also verified in the browser. All 728 automated tests passed across 48 files;
 lint and the production build passed. Independent reviewers approved the final
-draft recovery, Arabic rendering and billing-continuation fixes.
+draft recovery, Arabic rendering, billing-continuation and preview fixes.
+
+Production browser verification generated a five-question Biology exam, submitted
+it once, left the exam page after acceptance, and reopened the saved result from
+history. Grading completed in 13.185 seconds; all answers and written feedback
+were preserved. No new runtime errors or HTTP 5xx were found during that check.
 
 ## Rollback
 

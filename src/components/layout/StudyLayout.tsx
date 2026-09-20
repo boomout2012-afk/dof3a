@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useProfile } from "@/contexts/UserProfileContext";
 import { createClient } from "@/lib/supabase/client";
+import { clearStudentPreviewPreference, clearStudentPreviewPreferences } from "@/lib/profile/student-preview";
 import ThemeToggle from "@/components/ThemeToggle";
 import Brand from "@/components/Brand";
 import { SubscriptionProvider } from "@/components/payments/SubscriptionPromotion";
@@ -74,6 +75,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
       setLogoutError(true);
       return;
     }
+    clearStudentPreviewPreferences();
     // End the document at the authentication boundary so the previous account's
     // server-rendered profile cannot remain in the client Router Cache.
     window.location.replace("/auth/login");
@@ -90,7 +92,7 @@ export default function StudyLayout({ children }: { children: React.ReactNode })
         انتقل إلى المحتوى
       </a>
       <header className="app-topbar">
-        {isAdminPreview && <Link href="/admin" className="text-sm font-bold text-primary-400">معاينة الطالب · العودة للإدارة</Link>}
+        {isAdminPreview && <Link href="/admin" onClick={() => profile && clearStudentPreviewPreference(profile.id)} className="text-sm font-bold text-primary-400">معاينة الطالب · العودة للإدارة</Link>}
         <div className="flex items-center gap-3">
           <Brand href="/dashboard" />
           <span className="app-topbar-caption">مساحة صغيرة، لطموح كبير.</span>

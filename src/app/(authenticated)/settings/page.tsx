@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useProfile } from "@/contexts/UserProfileContext";
 import { createClient } from "@/lib/supabase/client";
-import { useRouter } from "next/navigation";
+import { clearStudentPreviewPreferences } from "@/lib/profile/student-preview";
 import {
   Settings,
   User,
@@ -27,15 +27,25 @@ import {
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const { profile, subjects } = useProfile();
-  const router = useRouter();
   const supabase = createClient();
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
 
   async function handleLogout() {
-    await supabase.auth.signOut();
-    router.push("/auth/login");
+    setLogoutError(false);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        setLogoutError(true);
+        return;
+      }
+      clearStudentPreviewPreferences();
+      window.location.replace("/auth/login");
+    } catch {
+      setLogoutError(true);
+    }
   }
 
   function handleThemeChange(newTheme: string) {
@@ -174,6 +184,7 @@ export default function SettingsPage() {
             <LogOut className="h-5 w-5" />
             تسجيل الخروج
           </button>
+          {logoutError && <p role="alert" className="mt-3 text-sm text-red-400">تعذّر تسجيل الخروج. حاول تاني.</p>}
         </div>
       </div>
     </div>

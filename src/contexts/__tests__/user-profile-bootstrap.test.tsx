@@ -53,6 +53,19 @@ describe("server-seeded study profile", () => {
   it("withholds student content for an administrator without an explicit preview", () => {
     expect(render({ ...student, role: "owner", profile: null })).not.toContain("<main>");
   });
+  it("does not read browser preview storage during SSR or the matching initial render", () => {
+    const read = vi.fn(() => "1");
+    vi.stubGlobal("window", { sessionStorage: { getItem: read } });
+    expect(render({ ...student, role: "owner", profile: null })).not.toContain("<main>");
+    expect(read).not.toHaveBeenCalled();
+  });
+  it("never grants student preview from a query or stored marker without a current administrator role", () => {
+    navigation.search = "preview=student";
+    vi.stubGlobal("window", { sessionStorage: { getItem: vi.fn(() => "1") } });
+    const html = render(student);
+    expect(html).toContain("isAdminPreview&quot;:false");
+    expect(html).not.toContain("physics");
+  });
   it("renders administrator preview without a student profile or subject selection", () => {
     navigation.search = "preview=student";
     const html = render({ ...student, role: "owner", profile: null });

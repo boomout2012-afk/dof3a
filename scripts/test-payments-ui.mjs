@@ -493,7 +493,22 @@ try {
   // The first visit compiles the chat bundle on this isolated dev server.
   await expect(page).toHaveURL(`${origin}/chat`, { timeout: 60000 });
   await expect(page.getByRole('link', { name: 'معاينة الطالب · العودة للإدارة', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(`${origin}/chat`);
+  await expect(page.getByRole('link', { name: 'معاينة الطالب · العودة للإدارة', exact: true })).toBeVisible();
+  // A direct navigation remounts the provider just like a deployment-triggered
+  // full navigation, without carrying the original preview query parameter.
+  await page.goto(`${origin}/dashboard`);
+  await expect(page.getByRole('link', { name: 'معاينة الطالب · العودة للإدارة', exact: true })).toBeVisible();
+  const freshTab = await context.newPage();
+  await freshTab.goto(`${origin}/dashboard`);
+  await expect(freshTab).toHaveURL(`${origin}/admin`, { timeout: 60000 });
+  await freshTab.close();
   assert.equal(browserProfileReads, 1, 'preview entry and navigation reuse the server-provided identity');
+  await page.getByRole('link', { name: 'معاينة الطالب · العودة للإدارة', exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/admin`, { timeout: 60000 });
+  await page.goto(`${origin}/dashboard`);
+  await expect(page).toHaveURL(`${origin}/admin`, { timeout: 60000 });
   adminRole = 'payments';
   await page.goto(`${origin}/admin/audit`);
   await expect(page.getByRole('alert').filter({ hasText: 'هذا القسم غير متاح لدورك الحالي.' })).toBeVisible({ timeout: 60000 });
@@ -510,11 +525,13 @@ try {
   adminRole = 'owner';
   await page.goto(`${origin}/admin/plans`);
   await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toBeVisible();
+  await page.evaluate(userId => sessionStorage.setItem(`dof3a:student-preview:${userId}`, '1'), ids.user);
   await page.getByRole('button', { name: 'تسجيل الخروج', exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === '/auth/login' && url.searchParams.get('next') === '/admin', { timeout: 60000 });
   await expect(page.getByRole('heading', { name: 'حلو إنك رجعت!', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'خطة دفعة مميز', exact: true })).toHaveCount(0);
   assert.deepEqual(logoutScopes, ['local'], 'admin signs out only the current session');
+  assert.equal(await page.evaluate(userId => sessionStorage.getItem(`dof3a:student-preview:${userId}`), ids.user), null, 'successful admin logout clears a leftover preview preference');
   await screenshot(page, 'admin-signed-out.png');
 
   let loginAttempts = 0;

@@ -15,6 +15,11 @@ import {
   type Subject,
 } from "@/lib/constants";
 import type { AccountIdentity } from "@/lib/profile/types";
+import {
+  clearStudentPreviewPreference,
+  hasStudentPreviewPreference,
+  rememberStudentPreviewPreference,
+} from "@/lib/profile/student-preview";
 import StudyLoading from "@/components/layout/StudyLoading";
 
 export interface UserProfile {
@@ -44,19 +49,39 @@ export function UserProfileProvider({
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  // Keep preview active across links within the mounted study layout, just as
-  // before. Its initial value is available during both SSR and hydration.
-  const [previewEnabled] = useState(() => searchParams.get("preview") === "student");
+  const requestedPreview = searchParams.get("preview") === "student";
+  const [previewPreference, setPreviewPreference] = useState<{ userId: string; enabled: boolean } | null>(null);
   const [recoveredIdentity, setRecoveredIdentity] = useState<AccountIdentity | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const pendingRequest = useRef<AbortController | null>(null);
   const identity = initialIdentity ?? recoveredIdentity;
-  const isAdminPreview = Boolean(identity?.role && previewEnabled);
+  const userId = identity?.id;
+  const adminRole = identity?.role;
+  const restoredPreview = previewPreference?.userId === userId && previewPreference?.enabled;
+  const isAdminPreview = Boolean(adminRole && (requestedPreview || restoredPreview));
+  // Storage is read after hydration, with no identity/role cached in the browser.
+  // Hold the redirect until this account's preference has been checked.
+  const restoringPreview = Boolean(adminRole && !requestedPreview && previewPreference?.userId !== userId);
   const destination = unauthorized ? "/auth/login"
-    : identity?.role && !previewEnabled ? "/admin"
+    : adminRole && !restoringPreview && !isAdminPreview ? "/admin"
     : identity && !identity.role && !identity.profile?.selected_subjects?.length ? (pathname === "/billing" ? "/onboarding?next=/billing" : "/onboarding")
     : null;
+
+  useEffect(() => {
+    if (!userId) return;
+    if (!adminRole) {
+      clearStudentPreviewPreference(userId);
+      setPreviewPreference(null);
+      return;
+    }
+    const savedPreview = hasStudentPreviewPreference(userId);
+    if (requestedPreview) rememberStudentPreviewPreference(userId);
+    setPreviewPreference(previous => ({
+      userId,
+      enabled: requestedPreview || savedPreview || (previous?.userId === userId && previous.enabled),
+    }));
+  }, [userId, adminRole, requestedPreview]);
 
   useEffect(() => {
     if (destination) router.replace(destination);
@@ -95,7 +120,7 @@ export function UserProfileProvider({
     }
   }
 
-  if (destination || retrying) return <StudyLoading />;
+  if (destination || retrying || restoringPreview) return <StudyLoading />;
   if (!identity) {
     return (
       <div role="alert" className="m-auto p-8 text-center text-text-primary">

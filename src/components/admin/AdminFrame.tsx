@@ -18,6 +18,7 @@ import {
 import ThemeToggle from "@/components/ThemeToggle";
 import LogoMark from "@/components/LogoMark";
 import { createClient } from "@/lib/supabase/client";
+import { clearStudentPreviewPreferences } from "@/lib/profile/student-preview";
 import {
   canAccess,
   roleNames,
@@ -144,6 +145,7 @@ export function AdminFrame({
       setBusy(false);
       return;
     }
+    clearStudentPreviewPreferences();
     window.location.replace("/auth/login?next=/admin");
   }
   const active = (href: string) =>
