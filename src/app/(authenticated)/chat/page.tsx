@@ -31,19 +31,30 @@ export default function ChatPage() {
   const [showSessions, setShowSessions] = useState(false);
   const [pendingSources, setPendingSources] = useState<Citation[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const activeRequestRef = useRef<AbortController | null>(null);
+
+  const cancelActiveRequest = useCallback(() => {
+    const request = activeRequestRef.current;
+    activeRequestRef.current = null;
+    request?.abort();
+  }, []);
+
+  useEffect(() => cancelActiveRequest, [cancelActiveRequest]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   const handleNewChat = useCallback(() => {
+    cancelActiveRequest();
     setMessages([]);
+    setInput("");
     setSessionId(null);
     setPendingSources([]);
     setStreaming(false);
     setLoading(false);
     router.push("/chat");
-  }, [router]);
+  }, [router, cancelActiveRequest]);
 
   useEffect(() => {
     const subjectId = new URLSearchParams(window.location.search).get(
@@ -56,7 +67,12 @@ export default function ChatPage() {
   }, [subjects]);
 
   async function handleSend() {
-    if (!input.trim() || loading) return;
+    if (!input.trim() || loading || activeRequestRef.current) return;
+
+    const request = new AbortController();
+    activeRequestRef.current = request;
+    // Abort saves work; identity checks also reject already queued stream events.
+    const isCurrentRequest = () => activeRequestRef.current === request && !request.signal.aborted;
 
     const userMessage = input.trim();
     setInput("");
@@ -66,6 +82,7 @@ export default function ChatPage() {
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
+        signal: request.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: userMessage,
@@ -75,8 +92,14 @@ export default function ChatPage() {
         }),
       });
 
+      if (!isCurrentRequest()) {
+        await response.body?.cancel().catch(() => {});
+        return;
+      }
+
       if (response.status === 429) {
         const issue = await response.json();
+        if (!isCurrentRequest()) return;
         if (issue.error === "daily_limit_reached") {
           router.push("/limit-reached?feature=chat");
           return;
@@ -100,6 +123,7 @@ export default function ChatPage() {
         sources: Citation[];
         success: boolean;
       }>(response.body)) {
+        if (!isCurrentRequest()) return;
         if (data.type === "error")
           throw new Error("انقطع الرد. حاول مرة تانية.");
         if (data.type === "done") completed = true;
@@ -135,6 +159,7 @@ export default function ChatPage() {
           setPendingSources([]);
         }
       }
+      if (!isCurrentRequest()) return;
       if (!completed)
         throw new Error("انقطع الرد قبل اكتماله. حاول مرة تانية.");
       setStreaming(false);
@@ -150,6 +175,7 @@ export default function ChatPage() {
         }),
       }).catch(() => {});
     } catch (error) {
+      if (!isCurrentRequest()) return;
       setStreaming(false);
       setMessages((prev) => [
         ...prev,
@@ -162,8 +188,11 @@ export default function ChatPage() {
         },
       ]);
     } finally {
-      setLoading(false);
-      window.dispatchEvent(new Event("usage-updated"));
+      if (isCurrentRequest()) {
+        activeRequestRef.current = null;
+        setLoading(false);
+        window.dispatchEvent(new Event("usage-updated"));
+      }
     }
   }
 
@@ -352,6 +381,7 @@ export default function ChatPage() {
         onClose={() => setShowSessions(false)}
         activeSessionId={sessionId}
         onNewChat={handleNewChat}
+        onSelectSession={cancelActiveRequest}
       />
     </div>
   );

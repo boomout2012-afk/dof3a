@@ -1,3 +1,5 @@
+import { restoreMathControlEscapes } from "./math-json";
+
 /**
  * Root solution for normalizing LaTeX from inconsistent LLM output.
  *
@@ -27,7 +29,7 @@ function hasProperDelimiters(line: string): boolean {
 
 export function normalizeMath(text: string): string {
   // Phase 1: Handle \[...\] and \(...\) - unambiguous delimiters
-  let result = text;
+  let result = restoreMathControlEscapes(text);
   result = result.replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => `\n$$${math.trim()}$$\n`);
   result = result.replace(/\\\(([\s\S]*?)\\\)/g, (_, math) => `$${math}$`);
 

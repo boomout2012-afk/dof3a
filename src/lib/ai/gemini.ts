@@ -1,6 +1,7 @@
 import type { AIProvider, AIRequestOptions } from "./types";
 import { readStreamEvents } from "../stream-events";
 import { GeminiRequestError, retryableStatus, retryAfterMs, waitForRetry } from "./gemini-errors";
+import { parseModelJSON } from "../math-json";
 
 type GeminiContent = {
   error?: { code?: number };
@@ -55,9 +56,11 @@ export class GeminiProvider implements AIProvider {
   private readonly model: string;
   private readonly embedModel: string;
   private readonly embedDimensions: number;
+  private readonly generationConfig?: Record<string, unknown>;
 
-  constructor() {
-    this.model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  constructor(options?: { model?: string; generationConfig?: Record<string, unknown> }) {
+    this.model = options?.model ?? (process.env.GEMINI_MODEL || "gemini-2.5-flash");
+    this.generationConfig = options?.generationConfig;
     this.embedModel = process.env.GEMINI_EMBED_MODEL || "gemini-embedding-001";
     this.embedDimensions = parseInt(
       process.env.GEMINI_EMBED_DIMENSIONS || "768",
@@ -68,6 +71,7 @@ export class GeminiProvider implements AIProvider {
   async generateText(prompt: string, systemPrompt?: string, options?: AIRequestOptions): Promise<string> {
     const body: Record<string, unknown> = {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
+      ...(this.generationConfig ? { generationConfig: this.generationConfig } : {}),
     };
     if (systemPrompt) {
       body.systemInstruction = { parts: [{ text: systemPrompt }] };
@@ -82,12 +86,13 @@ export class GeminiProvider implements AIProvider {
   ): Promise<AsyncIterable<{ text: () => string }>> {
     const body: Record<string, unknown> = {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
+      ...(this.generationConfig ? { generationConfig: this.generationConfig } : {}),
     };
     if (systemPrompt) {
       body.systemInstruction = { parts: [{ text: systemPrompt }] };
     }
 
-    const res = await this.geminiRequest(
+    const res = await this.request(
       `models/${this.model}:streamGenerateContent?alt=sse`,
       body,
     );
@@ -121,12 +126,12 @@ export class GeminiProvider implements AIProvider {
   ): Promise<T> {
     const body: Record<string, unknown> = {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema },
+      generationConfig: { ...this.generationConfig, responseMimeType: "application/json", responseJsonSchema: schema },
     };
     if (systemPrompt) body.systemInstruction = { parts: [{ text: systemPrompt }] };
     return this.generateContent(body, (text) => {
       try {
-        return JSON.parse(text) as T;
+        return parseModelJSON<T>(text);
       } catch {
         throw new GeminiRequestError("Malformed JSON in model response.", "invalid_json", true);
       }
@@ -148,7 +153,7 @@ export class GeminiProvider implements AIProvider {
       for (let attempt = 1; ; attempt++) {
         try {
           signal.throwIfAborted();
-          const res = await this.geminiRequest(`models/${this.model}:generateContent`, body, signal);
+          const res = await this.request(`models/${this.model}:generateContent`, body, signal);
           let data: GeminiContent;
           try {
             data = await res.json();
@@ -183,7 +188,7 @@ export class GeminiProvider implements AIProvider {
       outputDimensionality: this.embedDimensions,
     };
 
-    const res = await this.geminiRequest(
+    const res = await this.request(
       `models/${this.embedModel}:embedContent`,
       body,
     );
@@ -198,7 +203,7 @@ export class GeminiProvider implements AIProvider {
     return values;
   }
 
-  private async geminiRequest(
+  protected async request(
     path: string,
     body: Record<string, unknown>,
     callerSignal?: AbortSignal,

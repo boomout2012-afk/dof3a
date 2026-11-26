@@ -1,10 +1,12 @@
 export type { AIProvider } from "./types";
 export { OllamaProvider } from "./ollama";
 export { GeminiProvider } from "./gemini";
+export { VertexProvider } from "./vertex";
 
 import type { AIProvider } from "./types";
 import { OllamaProvider } from "./ollama";
 import { GeminiProvider } from "./gemini";
+import { VertexProvider } from "./vertex";
 
 /** Module-level singleton — created once, reused across all callers. */
 let cachedProvider: AIProvider | null = null;
@@ -27,9 +29,12 @@ export function getProvider(): AIProvider {
     case "gemini":
       cachedProvider = new GeminiProvider();
       break;
+    case "vertex":
+      cachedProvider = new VertexProvider();
+      break;
     default:
       throw new Error(
-        `Unknown AI_PROVIDER: "${providerName}". Supported values: "ollama", "gemini".`
+        `Unknown AI_PROVIDER: "${providerName}". Supported values: "ollama", "gemini", "vertex".`
       );
   }
 

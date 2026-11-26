@@ -18,6 +18,7 @@ interface ChatSessionsProps {
   onClose: () => void;
   activeSessionId?: string | null;
   onNewChat: () => void;
+  onSelectSession?: (sessionId: string) => void;
 }
 
 export default function ChatSessions({
@@ -25,6 +26,7 @@ export default function ChatSessions({
   onClose,
   activeSessionId,
   onNewChat,
+  onSelectSession,
 }: ChatSessionsProps) {
   const router = useRouter();
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -77,6 +79,7 @@ export default function ChatSessions({
   }
 
   function handleSelectSession(sessionId: string) {
+    onSelectSession?.(sessionId);
     router.push(`/chat/${sessionId}`);
     onClose();
   }

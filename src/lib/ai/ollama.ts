@@ -1,4 +1,5 @@
 import type { AIProvider, AIRequestOptions } from "./types";
+import { parseModelJSON } from "../math-json";
 import { readStreamEvents } from "../stream-events";
 
 const OLLAMA_BASE = process.env.OLLAMA_URL || "http://localhost:11434";
@@ -141,7 +142,7 @@ export class OllamaProvider implements AIProvider {
     if (data.error || data.done === false || (data.done_reason && data.done_reason !== "stop"))
       throw new Error("OllamaProvider: Response incomplete or failed.");
     try {
-      return JSON.parse(data.message?.content) as T;
+      return parseModelJSON<T>(data.message?.content);
     } catch {
       throw new Error("OllamaProvider: Malformed JSON in model response.");
     }

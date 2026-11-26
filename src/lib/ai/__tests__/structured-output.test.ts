@@ -1,12 +1,32 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GeminiProvider } from "../gemini";
 import { OllamaProvider } from "../ollama";
+import { normalizeMath } from "../../math-normalizer";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const schema = { type: "array", items: { type: "object", properties: { question: { type: "string" } }, required: ["question"] } };
 const result = [{ question: String.raw`Evaluate \(\frac{1}{2}\).` }];
 
 describe("provider-constrained JSON generation", () => {
+  it.each(["gemini", "ollama"])("restores JSON-decoded math control escapes before %s quiz persistence", async providerName => {
+    vi.stubEnv("GEMINI_API_KEY", "synthetic-key");
+    const raw = String.raw`[{"question":"القوة $ق = \frac{ك \times ع^2}{\text{نق}}$","options":{"A":"$4\text{ كجم}$"},"steps":["$ق = ك \times جـ$"],"notes":"First line\nSecond line\titems"}]`;
+    const response = providerName === "gemini"
+      ? { candidates: [{ finishReason: "STOP", content: { parts: [{ text: raw }] } }] }
+      : { message: { content: raw }, done: true };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(response)));
+    const provider = providerName === "gemini" ? new GeminiProvider() : new OllamaProvider();
+    expect(await provider.generateJSON("Create a quiz", schema)).toEqual([{
+      question: String.raw`القوة $ق = \frac{ك \times ع^2}{\text{نق}}$`,
+      options: { A: String.raw`$4\text{ كجم}$` }, steps: [String.raw`$ق = ك \times جـ$`],
+      notes: "First line\nSecond line\titems",
+    }]);
+  });
+  it("renders an already-saved quiz's affected formula without changing its stored value", () => {
+    const stored = JSON.parse(String.raw`"$ق = \frac{ك \times ع^2}{\text{نق}}$"`) as string;
+    expect(normalizeMath(stored)).toBe(String.raw`$ق = \frac{ك \times ع^2}{\text{نق}}$`);
+    expect(stored).toContain("\f");
+  });
   it("asks Gemini for schema-constrained JSON and preserves escaped math", async () => {
     vi.stubEnv("GEMINI_API_KEY", "synthetic-key");
     const fetch = vi.fn().mockResolvedValue(Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(result) }] } }] }));

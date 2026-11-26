@@ -49,6 +49,13 @@ export default function ChatSessionPage() {
   const [streaming, setStreaming] = useState(false);
   const [showSessions, setShowSessions] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const activeRequestRef = useRef<AbortController | null>(null);
+
+  const cancelActiveRequest = useCallback(() => {
+    const request = activeRequestRef.current;
+    activeRequestRef.current = null;
+    request?.abort();
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -56,6 +63,13 @@ export default function ChatSessionPage() {
 
   // Load session messages
   useEffect(() => {
+    cancelActiveRequest();
+    setSession(null);
+    setMessages([]);
+    setInput("");
+    setLoading(false);
+    setStreaming(false);
+    setSelectedSubject(null);
     const controller = new AbortController();
     async function loadSession() {
       setLoadingSession(true);
@@ -64,6 +78,10 @@ export default function ChatSessionPage() {
         const res = await fetch(`/api/chat/sessions/${sessionId}`, {
           signal: controller.signal,
         });
+        if (controller.signal.aborted) {
+          await res.body?.cancel().catch(() => {});
+          return;
+        }
         if (!res.ok) {
           if (res.status === 404) {
             setLoadError("المحادثة غير موجودة");
@@ -101,8 +119,11 @@ export default function ChatSessionPage() {
     if (sessionId) {
       loadSession();
     }
-    return () => controller.abort();
-  }, [sessionId]);
+    return () => {
+      controller.abort();
+      cancelActiveRequest();
+    };
+  }, [sessionId, cancelActiveRequest]);
 
   useEffect(() => {
     setSelectedSubject(
@@ -113,11 +134,16 @@ export default function ChatSessionPage() {
   }, [subjects, session]);
 
   const handleNewChat = useCallback(() => {
+    cancelActiveRequest();
     router.push("/chat");
-  }, [router]);
+  }, [router, cancelActiveRequest]);
 
   async function handleSend() {
-    if (!input.trim() || loading) return;
+    if (!input.trim() || loading || loadingSession || session?.id !== sessionId || activeRequestRef.current) return;
+
+    const request = new AbortController();
+    activeRequestRef.current = request;
+    const isCurrentRequest = () => activeRequestRef.current === request && !request.signal.aborted;
 
     const userMessage = input.trim();
     setInput("");
@@ -127,6 +153,7 @@ export default function ChatSessionPage() {
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
+        signal: request.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: userMessage,
@@ -136,8 +163,14 @@ export default function ChatSessionPage() {
         }),
       });
 
+      if (!isCurrentRequest()) {
+        await response.body?.cancel().catch(() => {});
+        return;
+      }
+
       if (response.status === 429) {
         const issue = await response.json();
+        if (!isCurrentRequest()) return;
         if (issue.error === "daily_limit_reached") {
           router.push("/limit-reached?feature=chat");
           return;
@@ -160,6 +193,7 @@ export default function ChatSessionPage() {
         sources: Citation[];
         success: boolean;
       }>(response.body)) {
+        if (!isCurrentRequest()) return;
         if (data.type === "error")
           throw new Error("انقطع الرد. حاول مرة تانية.");
         if (data.type === "done") completed = true;
@@ -191,6 +225,7 @@ export default function ChatSessionPage() {
           });
         }
       }
+      if (!isCurrentRequest()) return;
       if (!completed)
         throw new Error("انقطع الرد قبل اكتماله. حاول مرة تانية.");
       setStreaming(false);
@@ -206,6 +241,7 @@ export default function ChatSessionPage() {
         }),
       }).catch(() => {});
     } catch {
+      if (!isCurrentRequest()) return;
       setStreaming(false);
       setMessages((prev) => [
         ...prev,
@@ -215,13 +251,16 @@ export default function ChatSessionPage() {
         },
       ]);
     } finally {
-      setLoading(false);
-      window.dispatchEvent(new Event("usage-updated"));
+      if (isCurrentRequest()) {
+        activeRequestRef.current = null;
+        setLoading(false);
+        window.dispatchEvent(new Event("usage-updated"));
+      }
     }
   }
 
   // Loading state
-  if (loadingSession) {
+  if (loadingSession || (session && session.id !== sessionId)) {
     return (
       <div className="flex items-center justify-center h-full">
         <Loader2 className="h-8 w-8 animate-spin text-primary-400" />
@@ -235,7 +274,7 @@ export default function ChatSessionPage() {
       <div className="flex flex-col items-center justify-center h-full gap-4">
         <p className="text-text-secondary text-lg">{loadError}</p>
         <button
-          onClick={() => router.push("/chat")}
+          onClick={handleNewChat}
           className="flex items-center gap-2 px-4 py-2 bg-primary-500 text-bg rounded-xl hover:bg-primary-400 transition-colors"
         >
           <ArrowRight className="h-4 w-4" />
@@ -254,7 +293,7 @@ export default function ChatSessionPage() {
           <div className="px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3 min-w-0">
               <button
-                onClick={() => router.push("/chat")}
+                onClick={handleNewChat}
                 className="p-1.5 rounded-lg hover:bg-bg-hover text-text-secondary hover:text-text-primary transition-colors shrink-0"
               >
                 <ArrowRight className="h-4 w-4" />
@@ -396,6 +435,9 @@ export default function ChatSessionPage() {
         onClose={() => setShowSessions(false)}
         activeSessionId={sessionId}
         onNewChat={handleNewChat}
+        onSelectSession={(nextSessionId) => {
+          if (nextSessionId !== sessionId) cancelActiveRequest();
+        }}
       />
     </div>
   );

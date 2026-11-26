@@ -3,7 +3,7 @@
 import PageHeading from "@/components/PageHeading";
 import { StudySubjects } from "@/components/settings/StudySubjects";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useProfile } from "@/contexts/UserProfileContext";
@@ -29,9 +29,13 @@ export default function SettingsPage() {
   const { profile, subjects } = useProfile();
   const supabase = createClient();
 
+  const [mounted, setMounted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
+
+  // The saved theme is only known in the browser, after the initial hydration.
+  useEffect(() => setMounted(true), []);
 
   async function handleLogout() {
     setLogoutError(false);
@@ -128,19 +132,19 @@ export default function SettingsPage() {
             <ThemeOption
               icon={<Sun className="h-5 w-5" />}
               label="فاتح"
-              active={theme === "light"}
+              active={mounted && theme === "light"}
               onClick={() => handleThemeChange("light")}
             />
             <ThemeOption
               icon={<Moon className="h-5 w-5" />}
               label="داكن"
-              active={theme === "dark"}
+              active={mounted && theme === "dark"}
               onClick={() => handleThemeChange("dark")}
             />
             <ThemeOption
               icon={<Monitor className="h-5 w-5" />}
               label="تلقائي"
-              active={theme === "system"}
+              active={mounted && theme === "system"}
               onClick={() => handleThemeChange("system")}
             />
           </div>
@@ -227,6 +231,7 @@ function ThemeOption({
   return (
     <button
       onClick={onClick}
+      aria-pressed={active}
       className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all ${
         active
           ? "border-primary-500 bg-primary-500/5 text-primary-400"

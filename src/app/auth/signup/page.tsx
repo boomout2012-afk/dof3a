@@ -49,6 +49,7 @@ export default function SignupPage() {
   const [passwordError, setPasswordError] = useState("");
   const [loading, setLoading] = useState(false);
   const [billingIntent, setBillingIntent] = useState(false);
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   useEffect(() => setBillingIntent(new URLSearchParams(window.location.search).get("next") === "/billing"), []);
   const router = useRouter();
   const supabase = createClient();
@@ -57,6 +58,7 @@ export default function SignupPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setPasswordError("");
 
@@ -66,17 +68,69 @@ export default function SignupPage() {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName } },
-    });
-    if (error) {
-      setError(error.message);
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName } },
+      });
+      if (error) {
+        setError(error.message);
+        return;
+      }
+      if (!data.session) {
+        setConfirmationEmail(email);
+        setPassword("");
+        return;
+      }
+      router.push(
+        new URLSearchParams(window.location.search).get("next") === "/billing"
+          ? "/onboarding?next=/billing"
+          : "/onboarding",
+      );
+    } catch {
+      setError("تعذر الاتصال. تحقق من الإنترنت وحاول مجدداً.");
+    } finally {
       setLoading(false);
-      return;
     }
-    router.push(new URLSearchParams(window.location.search).get("next") === "/billing" ? "/onboarding?next=/billing" : "/onboarding");
+  }
+
+  if (confirmationEmail) {
+    return (
+      <AuthShell
+        title="راجع بريدك الإلكتروني"
+        description="باقي خطوة واحدة لتفعيل حسابك."
+      >
+        <div className="space-y-5">
+          <div
+            role="status"
+            className="rounded-xl border border-primary-500/20 bg-primary-500/10 p-4 text-text-secondary space-y-2"
+          >
+            <p>
+              افتح رسالة التأكيد المرسلة إلى{" "}
+              <span dir="ltr" className="block my-1 font-medium break-all">{confirmationEmail}</span>
+              {" "}واضغط على رابط تفعيل الحساب.
+            </p>
+            <p className="text-sm">
+              إذا لم تجد الرسالة، راجع مجلد البريد غير المرغوب فيه. بعد التأكيد، سجّل دخولك لإكمال اختيار موادك.
+            </p>
+          </div>
+          <Link
+            href={billingIntent ? "/auth/login?next=/billing" : "/auth/login"}
+            className="block w-full py-3.5 btn-gradient rounded-xl font-bold text-center"
+          >
+            سجل دخول بعد تأكيد البريد
+          </Link>
+          <button
+            type="button"
+            onClick={() => setConfirmationEmail(null)}
+            className="w-full text-sm text-text-muted hover:text-text-primary"
+          >
+            تعديل البريد الإلكتروني
+          </button>
+        </div>
+      </AuthShell>
+    );
   }
 
   return (
@@ -86,7 +140,7 @@ export default function SignupPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
-          <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-xl text-sm">
+          <div role="alert" className="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-xl text-sm">
             {error}
           </div>
         )}
