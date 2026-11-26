@@ -36,6 +36,8 @@ credentials*.json
 
 # Local datasets and verification output
 /data/
+/dof3a-*memo.pdf
+/dof3a-*memo.docx
 .artifacts/
 .bg-shell/
 /.embed-query.json
