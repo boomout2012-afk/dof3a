@@ -94,13 +94,22 @@ describe("verified navigation sessions", () => {
     expect(mocks.client).not.toHaveBeenCalled();
   });
   it("blocks rate-limited password POSTs before calling authentication", async () => {
-    mocks.limit.mockReturnValue({ limited: true, retryAfter: 123 });
+    mocks.limit.mockResolvedValue({ limited: true, retryAfter: 123 });
     const response = await middleware(new NextRequest("http://localhost/api/auth/login", { method: "POST" }));
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("123");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(mocks.client).not.toHaveBeenCalled();
   });
+  it.each(["/api/auth/login", "/api/chat", "/api/quiz/grade", "/api/guide/generate"])(
+    "returns a retryable failure before processing %s if the shared store is unavailable", async path => {
+      mocks.limit.mockRejectedValue(new Error("temporarily unavailable"));
+      const response = await middleware(new NextRequest("http://localhost" + path, { method: "POST" }));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("5");
+      expect(mocks.client).not.toHaveBeenCalled();
+    },
+  );
   it.each(["/auth/login", "/auth/signup"])("does not count page navigation or prefetch to %s as a password attempt", async path => {
     await middleware(new NextRequest("http://localhost"+path,{headers:{"next-router-prefetch":"1"}}));
     expect(mocks.limit).not.toHaveBeenCalled();

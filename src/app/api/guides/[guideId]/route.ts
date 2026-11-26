@@ -3,7 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 /**
  * GET /api/guides/[guideId]
- * Load a single study guide by ID. RLS ensures user can only access own guides.
+ * Load a study guide belonging to the authenticated student.
  */
 export async function GET(
   _req: NextRequest,
@@ -27,14 +27,12 @@ export async function GET(
       "id, subject_id, chapter, title, content, created_at, subjects(name_ar, name_en, icon)",
     )
     .eq("id", guideId)
+    .eq("user_id", user.id)
     .single();
 
   if (error || !guide) {
     return NextResponse.json({ error: "Guide not found" }, { status: 404 });
   }
-
-  // RLS handles access control, but double-check ownership
-  // study_guides has RLS policy filtering by user_id, so if we got here the user owns it
 
   return NextResponse.json({ guide });
 }

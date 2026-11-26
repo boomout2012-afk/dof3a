@@ -80,6 +80,7 @@ const stub = createServer(async (request, response) => {
   response.setHeader('Content-Type', 'application/json');
   if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
   const url = new URL(request.url, supabaseOrigin);
+  if (url.pathname === '/rest/v1/rpc/consume_request_rate_limit') { response.end('0'); return; }
   if (url.pathname === '/auth/v1/user') { response.end(JSON.stringify(user)); return; }
   if (url.pathname === '/auth/v1/token') { response.end(JSON.stringify(session)); return; }
   if (url.pathname === '/auth/v1/logout') { logoutScopes.push(url.searchParams.get('scope')); response.end('{}'); return; }

@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Loader2 } from "lucide-react";
 
+const MIN_PASSWORD_LENGTH = 10;
+
 function getPasswordStrength(password: string): {
   level: "short" | "acceptable" | "good";
   label: string;
@@ -14,7 +16,8 @@ function getPasswordStrength(password: string): {
   barColor: string;
   width: string;
 } {
-  if (password.length >= 8) {
+  const length = Array.from(password).length;
+  if (length >= MIN_PASSWORD_LENGTH + 2) {
     return {
       level: "good",
       label: "جيدة",
@@ -23,7 +26,7 @@ function getPasswordStrength(password: string): {
       width: "w-full",
     };
   }
-  if (password.length >= 6) {
+  if (length >= MIN_PASSWORD_LENGTH) {
     return {
       level: "acceptable",
       label: "مقبولة",
@@ -62,8 +65,8 @@ export default function SignupPage() {
     setError("");
     setPasswordError("");
 
-    if (password.length < 6) {
-      setPasswordError("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+    if (Array.from(password).length < MIN_PASSWORD_LENGTH) {
+      setPasswordError(`كلمة المرور يجب أن تكون ${MIN_PASSWORD_LENGTH} أحرف على الأقل`);
       return;
     }
 
@@ -75,6 +78,10 @@ export default function SignupPage() {
         options: { data: { full_name: fullName } },
       });
       if (error) {
+        if (error.code === "weak_password") {
+          setPasswordError("اختر كلمة مرور أطول وفريدة لم تستخدمها من قبل.");
+          return;
+        }
         setError(error.message);
         return;
       }
@@ -200,9 +207,14 @@ export default function SignupPage() {
             className="w-full px-4 py-3 rounded-xl border border-border bg-bg-raised text-text-primary focus:ring-2 focus:ring-primary-500/40 focus:border-primary-600 outline-none transition-all"
             placeholder="••••••••"
             required
-            minLength={6}
+            minLength={MIN_PASSWORD_LENGTH}
+            aria-describedby="password-hint"
+            aria-invalid={Boolean(passwordError)}
             dir="ltr"
           />
+          <p id="password-hint" className="mt-1 text-xs text-text-muted">
+            استخدم {MIN_PASSWORD_LENGTH} أحرف على الأقل.
+          </p>
           {password.length > 0 && (
             <div className="mt-2">
               <div className="h-1.5 rounded-full bg-bg overflow-hidden">
@@ -216,7 +228,7 @@ export default function SignupPage() {
             </div>
           )}
           {passwordError && (
-            <div className="mt-2 bg-red-500/10 border border-red-500/20 text-red-400 p-2 rounded-lg text-xs">
+            <div role="alert" className="mt-2 bg-red-500/10 border border-red-500/20 text-red-400 p-2 rounded-lg text-xs">
               {passwordError}
             </div>
           )}

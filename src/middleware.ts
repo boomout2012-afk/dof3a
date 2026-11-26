@@ -24,8 +24,10 @@ export async function middleware(request: NextRequest) {
   );
 
   if (isRateLimited) {
-    // Use x-forwarded-for (Vercel sets this), fall back to x-real-ip, then "unknown"
-    const forwarded = request.headers.get("x-forwarded-for");
+    // Vercel supplies the client address at its ingress. Self-hosted proxies
+    // must overwrite forwarding headers before passing requests to Next.
+    const forwarded = (process.env.VERCEL === "1" && request.headers.get("x-vercel-forwarded-for"))
+      || request.headers.get("x-forwarded-for");
     const ip =
       forwarded?.split(",")[0]?.trim() ||
       request.headers.get("x-real-ip") ||
@@ -42,10 +44,18 @@ export async function middleware(request: NextRequest) {
       ? { windowMs: 15 * 60 * 1000, maxRequests: 10 } // Auth: 10 requests per 15 min
       : { windowMs: 60 * 1000, maxRequests: isAdminRoute || isStudyRead || isQuizReview ? 120 : 20 };
 
-    const result = rateLimit(
-      `${ip}:${passwordLogin ? "password-login" : isAuthRoute ? "auth" : isAdminRoute ? "admin" : isStudyRead ? "study-read" : isQuizReview ? "quiz-review" : "study"}`,
-      config,
-    );
+    let result;
+    try {
+      result = await rateLimit(
+        `${ip}:${passwordLogin ? "password-login" : isAuthRoute ? "auth" : isAdminRoute ? "admin" : isStudyRead ? "study-read" : isQuizReview ? "quiz-review" : "study"}`,
+        config,
+      );
+    } catch {
+      return NextResponse.json(
+        { error: "rate_limit_unavailable", message: "الخدمة غير متاحة مؤقتاً. حاول بعد قليل." },
+        { status: 503, headers: { "Retry-After": "5", "Cache-Control": "private, no-store" } },
+      );
+    }
     if (result.limited) {
       return NextResponse.json(
         {

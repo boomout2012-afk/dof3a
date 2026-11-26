@@ -22,6 +22,7 @@ import { GET as profile } from "@/app/api/profile/route";
 import { loadAccountIdentity } from "@/lib/profile/server";
 import { GET as progress } from "@/app/api/progress/route";
 import { GET as guides } from "@/app/api/guides/route";
+import { GET as guideDetail } from "@/app/api/guides/[guideId]/route";
 import { GET as history } from "@/app/api/quiz/history/route";
 
 const user = { id: "student-id", user_metadata: { full_name: "Student" } };
@@ -44,6 +45,7 @@ beforeEach(() => {
       eq,
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
+      single: vi.fn().mockImplementation(() => Promise.resolve(result)),
       maybeSingle: vi.fn().mockImplementation(() => Promise.resolve(result)),
       then: (resolve: (data: typeof result) => unknown) =>
         Promise.resolve(result).then(resolve),
@@ -137,5 +139,15 @@ describe("account reads", () => {
     ).toBe(200);
     expect(select.mock.calls[0][0]).not.toMatch(/\bcontent\b/);
     expect(eq).toHaveBeenCalledWith("user_id", user.id);
+  });
+  it("filters a saved guide by its id and the authenticated owner", async () => {
+    result.data = { id: "guide-id", content: "Study notes" };
+    const response = await guideDetail(
+      new NextRequest("http://localhost/api/guides/guide-id"),
+      { params: Promise.resolve({ guideId: "guide-id" }) },
+    );
+    expect(eq).toHaveBeenCalledWith("id", "guide-id");
+    expect(eq).toHaveBeenCalledWith("user_id", user.id);
+    expect(await response.json()).toEqual({ guide: result.data });
   });
 });

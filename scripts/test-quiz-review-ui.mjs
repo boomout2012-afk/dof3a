@@ -43,6 +43,7 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname.startsWith('/rest/v1/rpc/')) {
     const name = url.pathname.split('/').pop();
+    if (name === 'consume_request_rate_limit') return send(0);
     if (name === 'get_usage_summary') return send(['chat','quiz','guide'].map(feature => ({ feature, used: 1, daily_limit: 20, remaining: 19 })));
     if (['check_and_increment_usage','reserve_quiz_generation'].includes(name)) { quotaCalls++; return send([{ allowed: true, remaining: 19, daily_limit: 20 }]); }
     if (name === 'begin_quiz_grading') {

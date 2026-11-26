@@ -37,9 +37,9 @@ function form() {
   const tree = render();
   return nodes(tree).find(node => node.type === "form")!;
 }
-function fill() {
+function fill(password = "demo-password") {
   const fields = nodes(render());
-  for (const [id, value] of [["full-name", "طالب تجريبي"], ["email", "student@example.test"], ["password", "demo-password"]]) {
+  for (const [id, value] of [["full-name", "طالب تجريبي"], ["email", "student@example.test"], ["password", password]]) {
     fields.find(node => node.props.id === id)!.props.onChange!({ target: { value } });
   }
 }
@@ -58,6 +58,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("signup email confirmation", () => {
+  it("rejects nine characters and submits a ten-character password", async () => {
+    fill("test1234🦊");
+    await form().props.onSubmit!({ preventDefault: vi.fn() } as unknown as FormEvent);
+    expect(mocks.signUp).not.toHaveBeenCalled();
+    expect(textContent(render())).toContain("10 أحرف على الأقل");
+    fill("test12345🦊");
+    await form().props.onSubmit!({ preventDefault: vi.fn() } as unknown as FormEvent);
+    expect(mocks.signUp).toHaveBeenCalledOnce();
+  });
+
   it("shows confirmation instructions instead of protected onboarding when signup returns no session", async () => {
     await submit();
     expect(mocks.signUp).toHaveBeenCalledWith({ email: "student@example.test", password: "demo-password", options: { data: { full_name: "طالب تجريبي" } } });

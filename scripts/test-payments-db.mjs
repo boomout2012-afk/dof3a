@@ -9,6 +9,7 @@ import { runPaymentDatabaseTests } from './test-payments-db-cases.mjs';
 import { runUsageConcurrencyTests } from './test-usage-grading-db-cases.mjs';
 import { runAdminTests } from './test-admin-db.mjs';
 import { runTriggerSecurityTests } from './test-trigger-security-db.mjs';
+import { runRateLimitTests } from './test-rate-limit-db.mjs';
 
 const connectionString = process.env.PAYMENT_TEST_DATABASE_URL || 'postgresql://postgres@127.0.0.1:55439/postgres';
 const parsed = new URL(connectionString);
@@ -142,6 +143,7 @@ try {
   await db.query(await readFile(new URL('../supabase/tests/private-usage-functions.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../supabase/tests/usage-grading.sql', import.meta.url), 'utf8'));
   await runUsageConcurrencyTests(parsed.href);
+  await runRateLimitTests(db, parsed.href);
   console.log('Usage/grading and private implementation checks passed: preserved OIDs/bodies/signatures, repeated migration, public invoker/private definer permissions, ownership guards, quota atomicity and concurrency.');
   await runTriggerSecurityTests(db);
   passed = true;
