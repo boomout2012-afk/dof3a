@@ -4,8 +4,32 @@ import { requireAuth } from "@/lib/auth/require-auth";
 import { chatRequestSchema } from "@/lib/validations/chat";
 import { checkUsage, usageUnavailableResponse } from "@/lib/usage";
 
+import { getSubjectsForPath } from "@/lib/constants";
+import type { SubjectOption } from "@/lib/rag/query-planner";
+
 export const maxDuration = 60;
 import { resolveSubjectId } from "@/lib/subjects";
+
+/** The subjects on the student's track, for detecting a question's subject. */
+async function studentSubjectOptions(
+  supabase: Awaited<ReturnType<typeof requireAuth>>["supabase"],
+  userId: string,
+): Promise<SubjectOption[] | undefined> {
+  if (!supabase) return undefined;
+  // Best effort: without the profile, detection chooses from all subjects.
+  try {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("academic_path")
+      .eq("id", userId)
+      .maybeSingle();
+    const path = error ? null : data?.academic_path;
+    if (path !== "sciences" && path !== "arts") return undefined;
+    return getSubjectsForPath(path).map((s) => ({ slug: s.id, nameAr: s.nameAr }));
+  } catch {
+    return undefined;
+  }
+}
 
 export async function POST(req: NextRequest) {
   // --- Auth enforcement (API-01) ---
@@ -90,10 +114,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const subjectOptions = subjectId ? undefined : await studentSubjectOptions(supabase, user.id);
     const { stream, sources } = await ragChatStream(
       message,
       subjectId ?? undefined,
       chatHistory,
+      { subjectOptions },
     );
 
     const encoder = new TextEncoder();

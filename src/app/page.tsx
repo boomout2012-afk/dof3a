@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountDeletedNotice } from "@/components/AccountDeletedNotice";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -69,6 +70,7 @@ export default function LandingPage() {
         </div>
       </nav>
       <main id="main-content">
+        <AccountDeletedNotice />
         <section className="study-container landing-hero">
           <div className="hero-copy">
             <span className="hero-label">
@@ -264,7 +266,8 @@ export default function LandingPage() {
         <Brand />
         <p>صُممت لطلاب الشهادة السودانية، بكل اهتمام.</p>
         <Link href="/privacy">سياسة الخصوصية</Link>
-        <span>© {new Date().getFullYear()} دفعة</span>
+        <Link href="/terms">الشروط والأحكام</Link>
+        <span>© {new Date().getFullYear()} دفعة · Quad</span>
       </footer>
     </div>
   );

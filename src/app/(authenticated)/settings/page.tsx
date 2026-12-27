@@ -2,6 +2,7 @@
 
 import PageHeading from "@/components/PageHeading";
 import { StudySubjects } from "@/components/settings/StudySubjects";
+import { DeleteAccount } from "@/components/settings/DeleteAccount";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -189,6 +190,14 @@ export default function SettingsPage() {
             تسجيل الخروج
           </button>
           {logoutError && <p role="alert" className="mt-3 text-sm text-red-400">تعذّر تسجيل الخروج. حاول تاني.</p>}
+          <div className="mt-4">
+            <DeleteAccount />
+          </div>
+          <p className="mt-4 text-center text-xs text-text-muted">
+            <Link href="/privacy" className="hover:text-primary-400">سياسة الخصوصية</Link>
+            {" · "}
+            <Link href="/terms" className="hover:text-primary-400">الشروط والأحكام</Link>
+          </p>
         </div>
       </div>
     </div>

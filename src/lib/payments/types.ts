@@ -32,7 +32,8 @@ export interface OrderSnapshot {
 export type OrderStatus = "awaiting_receipt" | "processing" | "accepted" | "needs_review" | "rejected";
 export type ReconciliationStatus = "awaiting_statement" | "matched" | "flagged";
 export interface PaymentOrder {
-  id: string; user_id: string; account_id: string; plan_id: string; snapshot: OrderSnapshot;
+  /** null after the student deleted their account. */
+  id: string; user_id: string | null; account_id: string; plan_id: string; snapshot: OrderSnapshot;
   created_at: string; expires_at: string; status: OrderStatus;
   replacement_expires_at?: string | null;
   reconciliation_status: ReconciliationStatus; flags: string[];
@@ -53,12 +54,12 @@ export interface ReferenceChronology {
   submitted_at: string;
 }
 export interface PaymentReceipt {
-  id: string; order_id: string; user_id: string; storage_path: string;
+  id: string; order_id: string; user_id: string | null; storage_path: string;
   sha256: string | null; fields: (PaymentFields & { reference_chronology?: ReferenceChronology }) | null; reasons: string[];
   status: string; created_at: string; lease_token?: string; lease_until?: string;
 }
 export interface SubscriptionGrant {
-  id: string; order_id: string; user_id: string; accepted_at: string;
+  id: string; order_id: string; user_id: string | null; accepted_at: string;
   starts_at: string; expires_at: string; revoked_at: string | null; limits: PaymentLimits;
 }
 export interface SubscriptionStatus {

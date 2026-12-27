@@ -367,6 +367,8 @@ select:focus {
   vertical-align: middle;
   padding-block: 0.25em;
   direction: ltr;
+  /* Keep a formula from reordering the Arabic words around it. */
+  unicode-bidi: isolate;
 }
 .math-markdown .katex-display {
   max-width: 100%;

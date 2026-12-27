@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ChevronDown, BookOpen, FileText } from "lucide-react";
+import MathMarkdown from "@/components/MathMarkdown";
+import { sourceExcerpt } from "@/lib/rag/excerpt";
 
 export interface Citation {
   chunkId: string;
@@ -67,9 +69,9 @@ export default function CitationCard({ sources }: CitationCardProps) {
                 </div>
               </div>
               {source.content && (
-                <p className="text-text-muted leading-relaxed line-clamp-3 pr-5">
-                  {source.content}
-                </p>
+                <div className="text-text-muted leading-relaxed line-clamp-3 pr-5">
+                  <MathMarkdown content={sourceExcerpt(source.content)} />
+                </div>
               )}
             </div>
           ))}

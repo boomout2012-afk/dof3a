@@ -233,6 +233,13 @@ export default function SignupPage() {
             </div>
           )}
         </div>
+        <p className="text-xs leading-6 text-text-muted">
+          بإنشاء الحساب توافق على{" "}
+          <Link href="/terms" className="text-primary-400 hover:text-primary-300 underline underline-offset-4">الشروط والأحكام</Link>
+          {" "}و{" "}
+          <Link href="/privacy" className="text-primary-400 hover:text-primary-300 underline underline-offset-4">سياسة الخصوصية</Link>.
+          إذا كان عمرك أقل من ١٨ سنة، استخدم دفعة بعلم ولي أمرك.
+        </p>
         <button
           type="submit"
           disabled={loading}

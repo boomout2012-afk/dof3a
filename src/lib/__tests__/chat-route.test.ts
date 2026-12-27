@@ -79,3 +79,28 @@ describe("chat API completion and allowance boundaries", () => {
     expect(db.insert).not.toHaveBeenCalled();
   });
 });
+
+describe("chat subject detection options", () => {
+  function withProfile(profile: () => Promise<{ data: unknown; error: unknown }>) {
+    const { db } = database();
+    const base = db.from.getMockImplementation()!;
+    const profiles = { select: () => ({ eq: () => ({ maybeSingle: profile }) }) };
+    db.from.mockImplementation(((table: string) => table === "profiles" ? profiles : base(table)) as typeof base);
+  }
+
+  it("offers the planner only the subjects on the student's track", async () => {
+    withProfile(async () => ({ data: { academic_path: "arts" }, error: null }));
+    await events(await POST(request()));
+    const slugs = (mocks.rag.mock.calls[0][3].subjectOptions as { slug: string }[]).map((o) => o.slug);
+    expect(slugs).toContain("math_basic");
+    expect(slugs).toContain("french");
+    expect(slugs).not.toContain("physics");
+  });
+
+  it("still answers when the profile cannot be read", async () => {
+    withProfile(async () => { throw new Error("db down"); });
+    const result = await events(await POST(request()));
+    expect(mocks.rag.mock.calls[0][3].subjectOptions).toBeUndefined();
+    expect(result).toContainEqual({ type: "text", text: "Complete answer" });
+  });
+});

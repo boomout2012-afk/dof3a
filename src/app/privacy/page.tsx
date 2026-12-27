@@ -1,127 +1,117 @@
 import Link from "next/link";
-import Brand from "@/components/Brand";
-import PageHeading from "@/components/PageHeading";
+import { ContactEmail, LegalList, LegalPage, LegalSection } from "@/components/LegalPage";
 
 export const metadata = {
   title: "سياسة الخصوصية | دفعة",
-  description: "سياسة الخصوصية لمنصة دفعة التعليمية",
+  description: "كيف تجمع دفعة بياناتك وتستخدمها وتحميها، وكيف تحذف حسابك.",
 };
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-bg px-4 py-12" dir="rtl" lang="ar">
-      <div className="max-w-2xl mx-auto">
-        <div className="mb-8">
-          <Brand />
-        </div>
-        <Link
-          href="/"
-          className="text-text-secondary hover:text-primary-400 transition-colors mb-8 inline-block"
-        >
-          ← الرئيسية
-        </Link>
+    <LegalPage
+      eyebrow="ثقتك مهمة"
+      title="سياسة الخصوصية"
+      description="بلغة واضحة: ما الذي نجمعه، ولماذا، ومن يعالجه، وكيف تحذفه."
+    >
+      <LegalSection title="من نحن">
+        <p>
+          دفعة منصة مذاكرة لطلاب الشهادة السودانية، تملكها وتديرها شركة Quad. نحن المسؤولون عن
+          بياناتك في هذه المنصة. للتواصل في أي شأن يخص الخصوصية: <ContactEmail />.
+        </p>
+      </LegalSection>
 
-        <PageHeading
-          eyebrow="ثقتك مهمة"
-          title="سياسة الخصوصية"
-          description="اعرف كيف نتعامل مع بياناتك خلال رحلتك مع دفعة."
-          tone="blue"
-        />
+      <LegalSection title="البيانات التي نجمعها">
+        <LegalList>
+          <li><strong className="text-text-primary">بيانات الحساب:</strong> اسمك وبريدك الإلكتروني وكلمة المرور. تُحفظ كلمة المرور مشفّرة، ولا يراها أحد من فريقنا.</li>
+          <li><strong className="text-text-primary">بيانات الدراسة:</strong> مسارك (علمي أو أدبي) وموادك، ومحادثاتك مع المساعد الذكي، والاختبارات وإجاباتك عليها، والملخصات، وسجل نشاطك وتقدّمك، وعدد ما استخدمته من الحصة اليومية.</li>
+          <li><strong className="text-text-primary">بيانات الدفع:</strong> طلبات الاشتراك، وصورة إيصال التحويل، والبيانات المستخرجة منها: رقم العملية والمبلغ والتاريخ والحساب المستلم.</li>
+          <li><strong className="text-text-primary">بيانات تقنية:</strong> نستخدم عنوان IP لحماية الخدمة من الطلبات المتكررة، ونحفظه بصيغة مشفّرة لا يمكن عكسها، ولمدة قصيرة فقط.</li>
+        </LegalList>
+        <p>
+          في متصفحك نحفظ ملفات الجلسة اللازمة لتسجيل الدخول، واختيارك للمظهر (فاتح أو داكن).
+          لا نستخدم أدوات تتبّع إعلانية ولا أدوات تحليل من جهات خارجية.
+        </p>
+      </LegalSection>
 
-        <div className="space-y-6 text-text-secondary leading-relaxed">
-          <section>
-            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
-              ما البيانات التي نجمعها
-            </h2>
-            <p>
-              عند التسجيل في دفعة، نجمع اسمك الكامل، بريدك الإلكتروني، ومسارك
-              الأكاديمي (علمي أو أدبي). نحتفظ أيضاً بسجل محادثاتك مع المساعد
-              الذكي، الاختبارات التي أنشأتها، والملخصات الدراسية لتتمكن من
-              الرجوع إليها لاحقاً.
-            </p>
-          </section>
+      <LegalSection title="لماذا نستخدمها">
+        <LegalList>
+          <li>لتقديم الخدمة: الإجابة على أسئلتك، وإنشاء الاختبارات والملخصات وتصحيحها، وحفظها لترجع لها.</li>
+          <li>لإدارة اشتراكك: مراجعة الإيصالات ومطابقتها مع كشوف البنك، وتفعيل الاشتراك، ومعالجة الاسترداد.</li>
+          <li>لحماية الخدمة: منع إساءة الاستخدام والاحتيال في الدفع، وتطبيق الحصص اليومية.</li>
+          <li>لتحسين جودة الإجابات ومعالجة الأخطاء التي تبلّغ عنها.</li>
+        </LegalList>
+        <p>لا نبيع بياناتك، ولا نشاركها لأغراض إعلانية أو تسويقية.</p>
+      </LegalSection>
 
-          <section>
-            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
-              كيف نستخدم بياناتك
-            </h2>
-            <p>
-              نستخدم بياناتك فقط لتقديم خدمة المساعدة الدراسية. أسئلتك تُرسل إلى
-              خدمة الذكاء الاصطناعي (Google Gemini) لتوليد الإجابات. لا نبيع
-              بياناتك ولا نشاركها مع أطراف ثالثة لأغراض تسويقية.
-            </p>
-          </section>
+      <LegalSection title="من يعالج بياناتك معنا">
+        <p>نعتمد على مزوّدي خدمة يعالجون البيانات نيابة عنا ولغرض تشغيل المنصة فقط:</p>
+        <LegalList>
+          <li><strong className="text-text-primary">Supabase:</strong> قاعدة البيانات وتسجيل الدخول وتخزين صور الإيصالات.</li>
+          <li><strong className="text-text-primary">Vercel:</strong> استضافة الموقع.</li>
+          <li><strong className="text-text-primary">Google (Gemini):</strong> تُرسل إليه نصوص أسئلتك وإجاباتك في الاختبارات لتوليد الإجابات والتصحيح، وتُرسل إليه صورة الإيصال لاستخراج بيانات الدفع بعد موافقتك في صفحة الرفع.</li>
+        </LegalList>
+        <p>
+          هذه الخدمات تعمل على خوادم خارج السودان، لذلك تُنقل بياناتك وتُعالج خارجه.
+          قد نكشف بيانات إذا ألزمنا القانون بذلك.
+        </p>
+      </LegalSection>
 
-          <section>
-            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
-              حماية البيانات
-            </h2>
-            <p>
-              بياناتك مخزنة في Supabase مع تشفير أثناء النقل وأثناء التخزين. كل
-              مستخدم يمكنه الوصول فقط لبياناته الخاصة عبر سياسات أمان على مستوى
-              قاعدة البيانات (RLS).
-            </p>
-          </section>
+      <LegalSection title="الطلاب تحت ١٨ سنة">
+        <p>
+          كثير من مستخدمي دفعة طلاب تحت ١٨ سنة. إذا كان عمرك أقل من ١٨ سنة، استخدم دفعة بعلم ولي
+          أمرك، ويُفضَّل أن يتم الدفع عن طريقه. يستطيع ولي الأمر أن يطلب الاطلاع على بيانات حساب ابنه
+          أو حذفه بمراسلتنا على <ContactEmail />.
+        </p>
+      </LegalSection>
 
-          <section>
-            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
-              إيصالات الدفع والاشتراكات
-            </h2>
-            <p>
-              عند شراء اشتراك، نحفظ طلب الدفع وصورة الإيصال والبيانات المستخرجة
-              منه، مثل رقم العملية والمبلغ والحساب المستلم وتاريخ التحويل. تُحفظ
-              الأدلة في مساحة خاصة؛ يمكنك الاطلاع على إيصالاتك، ويستطيع مسؤولو
-              المدفوعات مراجعتها ومطابقتها مع كشوف البنك. تُرسل صورة الإيصال إلى
-              خدمة Google Gemini المدفوعة لاستخراج بيانات الدفع، بعد موافقتك في
-              صفحة الرفع. القبول المبدئي للإيصال يفعّل الاشتراك، ثم نتحقق من
-              وصول التحويل بمراجعة كشف الحساب. لا تُشارك هذه الأدلة لأغراض
-              تسويقية.
-            </p>
-          </section>
+      <LegalSection id="retention" title="مدة الاحتفاظ بالبيانات">
+        <LegalList>
+          <li>نحتفظ ببياناتك ما دام حسابك موجوداً.</li>
+          <li>عند حذف الحساب تُحذف فوراً بيانات الحساب وبيانات الدراسة وصور الإيصالات.</li>
+          <li>
+            نحتفظ بسجلات الدفع لأغراض المحاسبة: المبلغ والتاريخ ورقم العملية والحساب المستلم. بعد
+            الحذف تُفصل هذه السجلات عن حسابك، فلا تحمل اسمك ولا بريدك. تبقى في سجل المراجعة الداخلي
+            أرقام تعريف داخلية لا ترتبط بأي شخص بعد حذف الحساب.
+          </li>
+          <li>قد تبقى نسخ في النسخ الاحتياطية المشفّرة لفترة محدودة، ثم تُستبدل تلقائياً.</li>
+        </LegalList>
+      </LegalSection>
 
-          <section>
-            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
-              حدود الاستخدام
-            </h2>
-            <p>
-              تخضع المحادثات والاختبارات والملخصات لحصص يومية حسب خطتك. يمكنك
-              متابعة الرصيد المتبقي من حسابك وإدارة اشتراكك من صفحة المدفوعات.
-              تتجدد الحصص يومياً بتوقيت السودان، وقد نبطئ الطلبات المتتالية
-              السريعة لحماية استقرار الخدمة.
-            </p>
-          </section>
+      <LegalSection id="delete" title="حقوقك وكيف تحذف حسابك">
+        <LegalList>
+          <li><strong className="text-text-primary">الاطلاع:</strong> ترى بياناتك ومحادثاتك واختباراتك ومدفوعاتك داخل حسابك.</li>
+          <li><strong className="text-text-primary">التصحيح:</strong> عدّل موادك من الإعدادات، ولتصحيح بيانات أخرى راسلنا.</li>
+          <li>
+            <strong className="text-text-primary">الحذف:</strong> من{" "}
+            <Link href="/settings" className="text-primary-400 underline underline-offset-4">الإعدادات</Link>
+            {" "}← «حذف حسابي». يُحذف الحساب فوراً بعد التأكيد.
+          </li>
+          <li>
+            إذا لم تستطع الدخول لحسابك، راسلنا على <ContactEmail /> من البريد المسجّل في الحساب،
+            وننفّذ الحذف خلال ٧ أيام.
+          </li>
+          <li>إذا كانت عندك دفعة قيد المراجعة، نكمل مراجعتها أو نسترد المبلغ أولاً، ثم نحذف الحساب.</li>
+        </LegalList>
+      </LegalSection>
 
-          <section>
-            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
-              حقوقك
-            </h2>
-            <p>
-              يمكنك طلب حذف حسابك وجميع بياناتك في أي وقت عبر التواصل معنا. عند
-              حذف الحساب، تُحذف جميع البيانات المرتبطة بشكل نهائي.
-            </p>
-          </section>
+      <LegalSection title="حماية البيانات">
+        <p>
+          البيانات مشفّرة أثناء النقل وأثناء التخزين. كل مستخدم يصل إلى بياناته فقط، عبر قواعد أمان
+          على مستوى قاعدة البيانات. صور الإيصالات محفوظة في مساحة خاصة، ولا يطّلع عليها إلا أنت
+          وفريق المدفوعات. لا يوجد نظام آمن تماماً، وإذا وقع حادث يمس بياناتك سنبلغك.
+        </p>
+      </LegalSection>
 
-          <section>
-            <h2 className="text-xl font-display font-semibold text-text-primary mb-3">
-              التواصل
-            </h2>
-            <p>
-              لأي استفسار حول الخصوصية، راجع{" "}
-              <a
-                href="https://github.com/boomout2012-afk/dof3a"
-                className="underline underline-offset-4"
-              >
-                صفحة المشروع
-              </a>{" "}
-              للتواصل مع الفريق.
-            </p>
-          </section>
+      <LegalSection title="التغييرات على هذه السياسة">
+        <p>
+          إذا غيّرنا هذه السياسة تغييراً مهماً، نبلغك داخل المنصة أو بالبريد قبل أن يسري التغيير.
+          تاريخ آخر تحديث مكتوب أسفل الصفحة.
+        </p>
+      </LegalSection>
 
-          <p className="text-sm text-text-secondary/60 pt-4 border-t border-border">
-            آخر تحديث: سبتمبر 2026
-          </p>
-        </div>
-      </div>
-    </div>
+      <LegalSection title="التواصل">
+        <p>لأي سؤال أو طلب يخص بياناتك: <ContactEmail />.</p>
+      </LegalSection>
+    </LegalPage>
   );
 }

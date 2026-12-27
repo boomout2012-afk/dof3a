@@ -1,6 +1,9 @@
 import { getProvider } from "@/lib/ai";
-import { retrieveRelevantChunks, RetrievedChunk } from "./retriever";
+import { SUBJECTS } from "@/lib/constants";
+import { keepDominantSubject, retrieveRelevantChunks, RetrievedChunk } from "./retriever";
 import { buildChatPrompt, ChunkWithMeta } from "./prompts";
+import { planRetrieval, type SubjectOption } from "./query-planner";
+import { sourceExcerpt } from "./excerpt";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -17,6 +20,13 @@ export interface RagResponse {
     similarity: number;
   }[];
 }
+
+export interface RagOptions {
+  /** Subjects the planner may pick from (the student's own). Defaults to all. */
+  subjectOptions?: SubjectOption[];
+}
+
+const ALL_SUBJECT_OPTIONS: SubjectOption[] = SUBJECTS.map((s) => ({ slug: s.id, nameAr: s.nameAr }));
 
 function buildUserPrompt(
   question: string,
@@ -44,88 +54,72 @@ function buildUserPrompt(
 }
 
 function formatSources(chunks: RetrievedChunk[]): RagResponse["sources"] {
-  if (chunks.length === 0) return [];
+  return chunks.map((c) => ({
+    chunkId: c.id,
+    content: sourceExcerpt(c.content),
+    chapter: c.chapter,
+    pageNumber: c.pageNumber,
+    similarity: c.similarity,
+  }));
+}
 
-  // Show citations from the top-scoring chunk's subject only — filters cross-subject noise
-  const topSubject = chunks[0].subjectId;
-  return chunks
-    .filter((c) => c.subjectId === topSubject)
-    .map((c) => ({
-      chunkId: c.id,
-      content: c.content.slice(0, 200) + (c.content.length > 200 ? "..." : ""),
-      chapter: c.chapter,
-      pageNumber: c.pageNumber,
-      similarity: c.similarity,
-    }));
+/**
+ * Plan the search, retrieve, and keep one subject's excerpts. The same chunks
+ * go to the model and to the sources card, so the student never sees a source
+ * the answer was not built from (and the model never sees another subject).
+ */
+export async function retrieveForChat(
+  question: string,
+  subjectId?: string,
+  chatHistory?: ChatMessage[],
+  options: RagOptions = {},
+): Promise<{ chunks: RetrievedChunk[]; subject: string | null }> {
+  const plan = await planRetrieval({
+    question,
+    history: chatHistory,
+    subject: subjectId ?? null,
+    options: options.subjectOptions?.length ? options.subjectOptions : ALL_SUBJECT_OPTIONS,
+  });
+
+  let chunks: RetrievedChunk[] = [];
+  try {
+    chunks = await retrieveRelevantChunks(plan.query, plan.subject ?? undefined);
+  } catch (err) {
+    console.warn("RAG retrieval failed (no content yet?):", err);
+  }
+  if (!plan.subject) chunks = keepDominantSubject(chunks);
+  return { chunks, subject: plan.subject };
+}
+
+function toPromptChunks(chunks: RetrievedChunk[]): (string | ChunkWithMeta)[] {
+  return chunks.map((c) => ({ content: c.content, chapter: c.chapter, pageNumber: c.pageNumber }));
 }
 
 export async function ragChatStream(
   question: string,
   subjectId?: string,
-  chatHistory?: ChatMessage[]
+  chatHistory?: ChatMessage[],
+  options: RagOptions = {},
 ): Promise<{
   stream: AsyncIterable<{ text: () => string }>;
   sources: RagResponse["sources"];
 }> {
-  // 1. Try to retrieve relevant chunks (graceful fallback if no content yet)
-  let chunks: RetrievedChunk[] = [];
-  try {
-    chunks = await retrieveRelevantChunks(question, subjectId);
-  } catch (err) {
-    console.warn("RAG retrieval failed (no content yet?):", err);
-  }
-
-  // 2. Build the system prompt with context (or empty context)
-  const chunkMetas: (string | ChunkWithMeta)[] = chunks.length > 0
-    ? chunks.map((c) => ({
-        content: c.content,
-        chapter: c.chapter,
-        pageNumber: c.pageNumber,
-      }))
-    : [];
-  const systemPrompt = buildChatPrompt(chunkMetas, subjectId);
-
-  // 3. Build the user prompt with history
+  const { chunks, subject } = await retrieveForChat(question, subjectId, chatHistory, options);
+  const systemPrompt = buildChatPrompt(toPromptChunks(chunks), subject ?? subjectId);
   const userPrompt = buildUserPrompt(question, chatHistory);
-
-  // 4. Get streaming response
-  const provider = getProvider();
-  const stream = await provider.generateTextStream(userPrompt, systemPrompt);
-
-  // 5. Return stream and sources
-  return {
-    stream,
-    sources: formatSources(chunks),
-  };
+  const stream = await getProvider().generateTextStream(userPrompt, systemPrompt);
+  return { stream, sources: formatSources(chunks) };
 }
 
 export async function ragChat(
   question: string,
   subjectId?: string,
-  chatHistory?: ChatMessage[]
+  chatHistory?: ChatMessage[],
+  options: RagOptions = {},
 ): Promise<RagResponse> {
-  let chunks: RetrievedChunk[] = [];
-  try {
-    chunks = await retrieveRelevantChunks(question, subjectId);
-  } catch (err) {
-    console.warn("RAG retrieval failed (no content yet?):", err);
-  }
-
-  const chunkMetas: (string | ChunkWithMeta)[] = chunks.length > 0
-    ? chunks.map((c) => ({
-        content: c.content,
-        chapter: c.chapter,
-        pageNumber: c.pageNumber,
-      }))
-    : [];
-  const systemPrompt = buildChatPrompt(chunkMetas, subjectId);
-
+  const { chunks, subject } = await retrieveForChat(question, subjectId, chatHistory, options);
+  const systemPrompt = buildChatPrompt(toPromptChunks(chunks), subject ?? subjectId);
   const userPrompt = buildUserPrompt(question, chatHistory);
-  const provider = getProvider();
-  const answer = await provider.generateText(userPrompt, systemPrompt);
-
-  return {
-    answer,
-    sources: formatSources(chunks),
-  };
+  const answer = await getProvider().generateText(userPrompt, systemPrompt);
+  return { answer, sources: formatSources(chunks) };
 }

@@ -48,7 +48,7 @@ export default function AuthShell({
         </aside>
       </main>
       <footer className="auth-footer">
-        دفعة — معاك في كل خطوة <Link href="/privacy">سياسة الخصوصية</Link>
+        دفعة — معاك في كل خطوة <Link href="/privacy">سياسة الخصوصية</Link> · <Link href="/terms">الشروط</Link>
       </footer>
     </div>
   );
